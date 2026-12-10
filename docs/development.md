@@ -25,5 +25,18 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres pnpm db
 ```
 
 The checks are **stub-based**: `supabase/tests/supabase_stub.sql` stands in for Supabase's `auth`
-schema and roles. Checks against a real Supabase stack arrive in Phase 2. CI runs this script on
-every push and pull request.
+schema and roles. Like a new Supabase project, the stub grants no table privileges by default, so a
+missing `grant` fails here. CI runs this script on every push and pull request.
+
+## `pnpm test:integration`
+
+Runs `apps/api/src/**/*.integration.ts` against the real Supabase project in `apps/api/.env`. It
+creates two throwaway users (`axiom-test-<uuid>@example.com`), proves user B cannot see or change
+user A's rows or call `activate_document_version`, and deletes both users afterwards. Not run in CI
+(it needs the service-role key).
+
+## Auth
+
+Email verification is disabled for the evaluation build because Supabase's built-in mailer only
+reaches team addresses; production would use custom SMTP and re-enable it. Signup signs the user in
+immediately. The minimum password length (8) is set in Supabase Auth and checked in the signup form.
