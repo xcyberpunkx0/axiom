@@ -1,0 +1,60 @@
+import type { ErrorCode } from "@axiom/contracts";
+
+const STATUS: Record<ErrorCode, number> = {
+  BAD_REQUEST: 400,
+  VALIDATION_FAILED: 400,
+  UNAUTHENTICATED: 401,
+  NOT_FOUND: 404,
+  PAYLOAD_TOO_LARGE: 413,
+  UNSUPPORTED_FILE: 415,
+  LIMIT_EXCEEDED: 422,
+  RATE_LIMITED: 429,
+  UPSTREAM_UNAVAILABLE: 503,
+  INTERNAL: 500,
+};
+
+/** An error whose message is safe to show the client in the envelope. */
+export class AppError extends Error {
+  override name = "AppError";
+  readonly status: number;
+
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.status = STATUS[code];
+  }
+
+  static badRequest(message = "Malformed request") {
+    return new AppError("BAD_REQUEST", message);
+  }
+  static validationFailed(message = "Request validation failed") {
+    return new AppError("VALIDATION_FAILED", message);
+  }
+  static unauthenticated(message = "Authentication required") {
+    return new AppError("UNAUTHENTICATED", message);
+  }
+  /** Also for resources owned by another user: never reveal that they exist. */
+  static notFound(message = "Not found") {
+    return new AppError("NOT_FOUND", message);
+  }
+  static payloadTooLarge(message = "Request body too large") {
+    return new AppError("PAYLOAD_TOO_LARGE", message);
+  }
+  static unsupportedFile(message = "Unsupported file") {
+    return new AppError("UNSUPPORTED_FILE", message);
+  }
+  static limitExceeded(message = "Limit exceeded") {
+    return new AppError("LIMIT_EXCEEDED", message);
+  }
+  static rateLimited(message = "Too many requests") {
+    return new AppError("RATE_LIMITED", message);
+  }
+  static upstreamUnavailable(message = "A required service is unavailable") {
+    return new AppError("UPSTREAM_UNAVAILABLE", message);
+  }
+  static internal(message = "Something went wrong") {
+    return new AppError("INTERNAL", message);
+  }
+}
