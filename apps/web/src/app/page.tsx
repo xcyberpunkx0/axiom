@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ApiStatus } from "@/components/api-status";
 
 export default function HomePage() {
@@ -6,6 +7,14 @@ export default function HomePage() {
       <h1 className="text-4xl font-semibold tracking-tight">Axiom</h1>
       <p className="text-lg text-zinc-700">
         Ask questions about your PDFs and get answers backed by page-level citations.
+      </p>
+      <p className="flex gap-4 text-sm font-medium">
+        <Link href="/login" className="underline">
+          Sign in
+        </Link>
+        <Link href="/signup" className="underline">
+          Create an account
+        </Link>
       </p>
       <ApiStatus />
     </main>
