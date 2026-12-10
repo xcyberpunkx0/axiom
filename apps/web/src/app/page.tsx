@@ -1,0 +1,13 @@
+import { ApiStatus } from "@/components/api-status";
+
+export default function HomePage() {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-4 px-6">
+      <h1 className="text-4xl font-semibold tracking-tight">Axiom</h1>
+      <p className="text-lg text-zinc-700">
+        Ask questions about your PDFs and get answers backed by page-level citations.
+      </p>
+      <ApiStatus />
+    </main>
+  );
+}
