@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Every env file is secret except the template.
+.env
+.env.*
+!.env.example
+
+# Personal Claude Code overrides and local editor-plugin caches.
+.claude/settings.local.json
+.impeccable/
+
+.DS_Store
+Thumbs.db
+*.log

@@ -6,31 +6,31 @@ This document is the build blueprint and the source for the README's "how it wor
 
 ## 1. Requirements → design
 
-| User said | Design response |
-|---|---|
-| "A wrong answer is worse than no answer, and I need to see where each answer came from." | Relevance gate before the model; Structured Outputs with per-claim evidence; quote verification against stored text; regenerate once, then abstain. Citations show document, version, page and the verified passage. |
-| "My documents are private." | Verified JWT → RLS on every read path; `hybrid_search` filters by `auth.uid()` as well; composite FKs make cross-owner rows impossible; clients have no write privileges; private bucket + signed URLs; no document text in logs; chat history never stored server-side. |
-| "I often upload a newer version." | Explicit "Upload new version". Document is excluded from search while the new version processes; atomic swap in `activate_document_version()`; one-active-version enforced by a partial unique index; pre-release check discards answers whose sources changed mid-generation. |
-| "Long PDFs full of tables." | Native text per page (`unpdf`); table-heavy or low-text pages split out (`pdf-lib`) and transcribed by a vision model to Markdown; tables never split mid-row; rows serialised with headers; hybrid search catches exact numbers and identifiers. |
-| "Half my documents were written by other people." | (a) Prompt injection: document text is untrusted data inside `<source>` tags, the model has no tools, and verification rejects claims not supported by quoted text. (b) Discovery: AI overview + suggested questions per version, labelled as uncited. |
-| "When I delete something, I expect it to be gone." | One transaction deletes the document, versions, chunks and embeddings and enqueues storage cleanup; answers on screen that cited it are greyed out; no server-side copy of answers exists. |
+| User said                                                                                | Design response                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "A wrong answer is worse than no answer, and I need to see where each answer came from." | Relevance gate before the model; Structured Outputs with per-claim evidence; quote verification against stored text; regenerate once, then abstain. Citations show document, version, page and the verified passage.                                                           |
+| "My documents are private."                                                              | Verified JWT → RLS on every read path; `hybrid_search` filters by `auth.uid()` as well; composite FKs make cross-owner rows impossible; clients have no write privileges; private bucket + signed URLs; no document text in logs; chat history never stored server-side.       |
+| "I often upload a newer version."                                                        | Explicit "Upload new version". Document is excluded from search while the new version processes; atomic swap in `activate_document_version()`; one-active-version enforced by a partial unique index; pre-release check discards answers whose sources changed mid-generation. |
+| "Long PDFs full of tables."                                                              | Native text per page (`unpdf`); table-heavy or low-text pages split out (`pdf-lib`) and transcribed by a vision model to Markdown; tables never split mid-row; rows serialised with headers; hybrid search catches exact numbers and identifiers.                              |
+| "Half my documents were written by other people."                                        | (a) Prompt injection: document text is untrusted data inside `<source>` tags, the model has no tools, and verification rejects claims not supported by quoted text. (b) Discovery: AI overview + suggested questions per version, labelled as uncited.                         |
+| "When I delete something, I expect it to be gone."                                       | One transaction deletes the document, versions, chunks and embeddings and enqueues storage cleanup; answers on screen that cited it are greyed out; no server-side copy of answers exists.                                                                                     |
 
 ## 2. Key decisions and rejected alternatives
 
-| Decision | Chosen | Rejected and why |
-|---|---|---|
-| Vector store | pgvector in the same Postgres | Pinecone/Qdrant: dual writes between metadata and vectors break atomic version swaps and deletes. |
-| Retrieval | Hybrid (vector + full-text OR query) fused with RRF (k=60) | Vector only: misses "Clause 14.2", "₹4,50,000". Keyword only: misses paraphrases. |
-| Vector index | None in v1 (exact search per user) | HNSW: ANN runs before the user filter and can silently return fewer than k rows; unnecessary at this scale. |
-| PDF parsing | `unpdf` per page + vision-model fallback for table/scanned pages only | LlamaParse: another processor of private documents. Coordinate-based table reconstruction: brittle, slow to build. Vision for every page: cost, latency, risk of rewriting clean prose. MarkItDown: Python, drops page boundaries. |
-| Answer format | Structured Outputs, claims with evidence quotes, validated before delivery | Free text with `[n]` markers streamed live: users could read an unverified answer before validation fails. |
-| Streaming | SSE progress events, then the verified answer | Token streaming: incompatible with validate-before-delivery. |
-| Replacement | Exclude document while the new version processes | Keep serving v1: contradicts "I can't have answers coming from the old one". |
-| Chat history | Browser memory only | Persistent history: stores derived content, needs redaction on delete and stale-marking on replace. Deferred to v2. |
-| Jobs | pg-boss on Postgres | Redis/BullMQ: extra infrastructure. Hand-written `SKIP LOCKED` queue: pg-boss already is that, with retries. |
-| Auth/storage | Supabase Auth + Storage, local via Supabase CLI | Custom JWT + local disk adapters: two auth and two storage paths to secure in 48 hours. |
-| Change detection | `workspace_state.revision` for the UI; `versions_still_active()` for answer release | Clearing all chat history on any revision change: an unrelated upload would wipe the conversation. |
-| Deletion | Atomic DB delete + transactional enqueue of storage cleanup | A multi-step "deleting" state machine: unnecessary when the DB part is one transaction. |
+| Decision         | Chosen                                                                              | Rejected and why                                                                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vector store     | pgvector in the same Postgres                                                       | Pinecone/Qdrant: dual writes between metadata and vectors break atomic version swaps and deletes.                                                                                                                                  |
+| Retrieval        | Hybrid (vector + full-text OR query) fused with RRF (k=60)                          | Vector only: misses "Clause 14.2", "₹4,50,000". Keyword only: misses paraphrases.                                                                                                                                                  |
+| Vector index     | None in v1 (exact search per user)                                                  | HNSW: ANN runs before the user filter and can silently return fewer than k rows; unnecessary at this scale.                                                                                                                        |
+| PDF parsing      | `unpdf` per page + vision-model fallback for table/scanned pages only               | LlamaParse: another processor of private documents. Coordinate-based table reconstruction: brittle, slow to build. Vision for every page: cost, latency, risk of rewriting clean prose. MarkItDown: Python, drops page boundaries. |
+| Answer format    | Structured Outputs, claims with evidence quotes, validated before delivery          | Free text with `[n]` markers streamed live: users could read an unverified answer before validation fails.                                                                                                                         |
+| Streaming        | SSE progress events, then the verified answer                                       | Token streaming: incompatible with validate-before-delivery.                                                                                                                                                                       |
+| Replacement      | Exclude document while the new version processes                                    | Keep serving v1: contradicts "I can't have answers coming from the old one".                                                                                                                                                       |
+| Chat history     | Browser memory only                                                                 | Persistent history: stores derived content, needs redaction on delete and stale-marking on replace. Deferred to v2.                                                                                                                |
+| Jobs             | pg-boss on Postgres                                                                 | Redis/BullMQ: extra infrastructure. Hand-written `SKIP LOCKED` queue: pg-boss already is that, with retries.                                                                                                                       |
+| Auth/storage     | Supabase Auth + Storage, local via Supabase CLI                                     | Custom JWT + local disk adapters: two auth and two storage paths to secure in 48 hours.                                                                                                                                            |
+| Change detection | `workspace_state.revision` for the UI; `versions_still_active()` for answer release | Clearing all chat history on any revision change: an unrelated upload would wipe the conversation.                                                                                                                                 |
+| Deletion         | Atomic DB delete + transactional enqueue of storage cleanup                         | A multi-step "deleting" state machine: unnecessary when the DB part is one transaction.                                                                                                                                            |
 
 ## 3. System overview
 
@@ -81,16 +81,27 @@ Replacement: `POST /api/v1/documents/:id/versions` sets document `updating`, ins
 5. Generate with Structured Outputs:
 
 ```ts
-export const GroundedAnswer = z.object({
-  status: z.enum(["answered", "insufficient_evidence"]),
-  claims: z.array(z.object({
-    text: z.string().min(1).max(1000),
-    evidence: z.array(z.object({
-      sourceId: z.string().regex(/^S\d+$/),
-      quote: z.string().min(1).max(400),
-    })).min(1).max(4),
-  })).max(12),
-}).refine(a => a.status === "answered" ? a.claims.length > 0 : a.claims.length === 0);
+export const GroundedAnswer = z
+  .object({
+    status: z.enum(["answered", "insufficient_evidence"]),
+    claims: z
+      .array(
+        z.object({
+          text: z.string().min(1).max(1000),
+          evidence: z
+            .array(
+              z.object({
+                sourceId: z.string().regex(/^S\d+$/),
+                quote: z.string().min(1).max(400),
+              }),
+            )
+            .min(1)
+            .max(4),
+        }),
+      )
+      .max(12),
+  })
+  .refine((a) => (a.status === "answered" ? a.claims.length > 0 : a.claims.length === 0));
 ```
 
 6. Verify every evidence item (`citation-validator.ts`):
@@ -104,20 +115,20 @@ export const GroundedAnswer = z.object({
 
 ## 7. API
 
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/health` | liveness |
-| GET | `/api/v1/documents` | list with status, active version, summary, suggested questions |
-| POST | `/api/v1/documents` | upload, 202 |
-| GET | `/api/v1/documents/:id` | 404 if not owned |
-| POST | `/api/v1/documents/:id/versions` | upload replacement, 202 |
-| POST | `/api/v1/documents/:id/retry` | re-queue failed version |
-| POST | `/api/v1/documents/:id/restore` | after `update_failed` |
-| DELETE | `/api/v1/documents/:id` | 204 |
-| GET | `/api/v1/documents/:id/file?page=` | short-lived signed URL |
-| GET | `/api/v1/workspace/revision` | polled by the UI |
-| POST | `/api/v1/chat` | SSE |
-| DELETE | `/api/v1/account` | P1: enqueue cleanup of all files, delete auth user (cascades) |
+| Method | Path                               | Notes                                                          |
+| ------ | ---------------------------------- | -------------------------------------------------------------- |
+| GET    | `/health`                          | liveness                                                       |
+| GET    | `/api/v1/documents`                | list with status, active version, summary, suggested questions |
+| POST   | `/api/v1/documents`                | upload, 202                                                    |
+| GET    | `/api/v1/documents/:id`            | 404 if not owned                                               |
+| POST   | `/api/v1/documents/:id/versions`   | upload replacement, 202                                        |
+| POST   | `/api/v1/documents/:id/retry`      | re-queue failed version                                        |
+| POST   | `/api/v1/documents/:id/restore`    | after `update_failed`                                          |
+| DELETE | `/api/v1/documents/:id`            | 204                                                            |
+| GET    | `/api/v1/documents/:id/file?page=` | short-lived signed URL                                         |
+| GET    | `/api/v1/workspace/revision`       | polled by the UI                                               |
+| POST   | `/api/v1/chat`                     | SSE                                                            |
+| DELETE | `/api/v1/account`                  | P1: enqueue cleanup of all files, delete auth user (cascades)  |
 
 ## 8. Limits and config
 
@@ -163,16 +174,16 @@ Word/Excel/PowerPoint (PDF covers the brief; MarkItDown sidecar behind `Document
 
 ## 12. Build order (target: submit by Saturday afternoon)
 
-| Phase | Hours | Done when |
-|---|---|---|
-| 1. Foundation | 3 | Monorepo, contracts package, env validation, migration applied, CLAUDE.md, CI (typecheck + test) |
-| 2. Auth + security | 3 | Sign up/in, JWT middleware, user-scoped client, 404 policy, isolation test passing |
-| 3. Ingestion | 6 | Upload → parse → chunk → embed → activate; status polling; vision fallback; idempotent retry |
-| 4. RAG engine | 6 | Rewrite, hybrid search, relevance gate, structured generation, verification, release check, SSE |
-| 5. Lifecycle | 3 | Replace, restore, delete + storage cleanup, summaries/suggested questions |
-| 6. Frontend | 5 | Library, chat, citation panel with PDF page, status states, greyed stale answers |
-| 7. Eval + deploy | 4 | `pnpm eval` numbers, Vercel + Railway live, smoke test |
-| 8. Submission | 3 | README, `docs/ai-usage.md`, demo video |
+| Phase              | Hours | Done when                                                                                        |
+| ------------------ | ----- | ------------------------------------------------------------------------------------------------ |
+| 1. Foundation      | 3     | Monorepo, contracts package, env validation, migration applied, CLAUDE.md, CI (typecheck + test) |
+| 2. Auth + security | 3     | Sign up/in, JWT middleware, user-scoped client, 404 policy, isolation test passing               |
+| 3. Ingestion       | 6     | Upload → parse → chunk → embed → activate; status polling; vision fallback; idempotent retry     |
+| 4. RAG engine      | 6     | Rewrite, hybrid search, relevance gate, structured generation, verification, release check, SSE  |
+| 5. Lifecycle       | 3     | Replace, restore, delete + storage cleanup, summaries/suggested questions                        |
+| 6. Frontend        | 5     | Library, chat, citation panel with PDF page, status states, greyed stale answers                 |
+| 7. Eval + deploy   | 4     | `pnpm eval` numbers, Vercel + Railway live, smoke test                                           |
+| 8. Submission      | 3     | README, `docs/ai-usage.md`, demo video                                                           |
 
 If behind schedule, cut in this order: UI polish → summaries → vision fallback → restore flow. Never cut: isolation, verification, version correctness, deletion, deployment.
 

@@ -4,16 +4,16 @@ Eight phases, about 33 hours of work. Each phase ends with passing checks and on
 
 Before every phase: start Claude Code in plan mode (Shift+Tab), paste the prompt, review the plan, then let it implement.
 
-| # | Phase | Hours | Done when |
-|---|---|---|---|
-| 1 | Foundation | 3 | Monorepo builds, typecheck/lint/tests pass, API `/health` reachable from the web app, CI green including the 24 SQL checks |
-| 2 | Auth + security | 3 | Sign up/in/out works, JWT middleware, user-scoped Supabase client, 404 policy, isolation test passes |
-| 3 | Ingestion | 6 | Upload → parse → chunk → embed → activate works end to end; status polling; vision fallback; idempotent retries |
-| 4 | RAG engine | 6 | Follow-up rewrite, hybrid search, relevance gate, structured generation, quote verification, release check, SSE |
-| 5 | Lifecycle | 3 | Replace, restore, delete + storage cleanup, summaries and suggested questions |
-| 6 | Frontend | 5 | Library, chat, citation panel with PDF page, all status states, greyed stale answers |
-| 7 | Eval + deploy | 4 | `pnpm eval` produces real numbers, `pnpm local` works, Vercel + Railway live, smoke test passes |
-| 8 | Submission | 3 | README, `docs/ai-usage.md`, demo video, email reply sent |
+| #   | Phase           | Hours | Done when                                                                                                                  |
+| --- | --------------- | ----- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Foundation      | 3     | Monorepo builds, typecheck/lint/tests pass, API `/health` reachable from the web app, CI green including the 24 SQL checks |
+| 2   | Auth + security | 3     | Sign up/in/out works, JWT middleware, user-scoped Supabase client, 404 policy, isolation test passes                       |
+| 3   | Ingestion       | 6     | Upload → parse → chunk → embed → activate works end to end; status polling; vision fallback; idempotent retries            |
+| 4   | RAG engine      | 6     | Follow-up rewrite, hybrid search, relevance gate, structured generation, quote verification, release check, SSE            |
+| 5   | Lifecycle       | 3     | Replace, restore, delete + storage cleanup, summaries and suggested questions                                              |
+| 6   | Frontend        | 5     | Library, chat, citation panel with PDF page, all status states, greyed stale answers                                       |
+| 7   | Eval + deploy   | 4     | `pnpm eval` produces real numbers, `pnpm local` works, Vercel + Railway live, smoke test passes                            |
+| 8   | Submission      | 3     | README, `docs/ai-usage.md`, demo video, email reply sent                                                                   |
 
 If behind schedule, cut in this order: UI polish → summaries → vision fallback → restore flow. Never cut: isolation, verification, version correctness, deletion, deployment.
 

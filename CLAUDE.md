@@ -81,7 +81,7 @@ Run `pnpm typecheck && pnpm test` before declaring any task done.
 
 - `strict: true`, no `any` without a comment explaining why, no non-null assertions on external data.
 - Typed errors (`AppError` with a machine-readable `code`) and one error-handling middleware. API errors use `{ error: { code, message, requestId } }`. "Insufficient evidence" is a normal 200 response, not an error.
-- Small, single-purpose functions. Comments explain *why*, not *what*.
+- Small, single-purpose functions. Comments explain _why_, not _what_.
 - Conventional commits (`feat(rag): …`, `fix(chunker): …`), one logical change per commit.
 
 ## How to work on a task

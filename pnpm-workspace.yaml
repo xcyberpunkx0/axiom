@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  esbuild: true
+# @types/* packages depend on "@types/node": "*"; keep one version matching .nvmrc.
+overrides:
+  "@types/node": 24.19.4
