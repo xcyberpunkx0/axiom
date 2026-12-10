@@ -53,6 +53,13 @@ describe("loadEnv", () => {
     expect(message).toContain("DATABASE_URL");
   });
 
+  it("rejects a connection string in SUPABASE_SERVICE_ROLE_KEY without echoing it", () => {
+    const value = "postgresql://postgres.ref:KEY-SECRET@pooler.example.com:5432/postgres";
+    const message = loadError({ ...validEnvSource, SUPABASE_SERVICE_ROLE_KEY: value });
+    expect(message).toMatch(/SUPABASE_SERVICE_ROLE_KEY: Looks like a URL/);
+    expect(message).not.toContain("KEY-SECRET");
+  });
+
   it("rejects an out-of-range RELEVANCE_FLOOR", () => {
     expect(loadError({ ...validEnvSource, RELEVANCE_FLOOR: "1.5" })).toContain("RELEVANCE_FLOOR");
   });

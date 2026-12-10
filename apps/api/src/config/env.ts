@@ -27,7 +27,10 @@ const EnvSchema = z.object({
 
   SUPABASE_URL: z.url(),
   SUPABASE_PUBLISHABLE_KEY: nonEmpty,
-  SUPABASE_SERVICE_ROLE_KEY: nonEmpty,
+  // A connection string pasted here boots fine but every admin call fails later.
+  SUPABASE_SERVICE_ROLE_KEY: nonEmpty.refine((value) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(value), {
+    message: "Looks like a URL; expected the service-role (sb_secret_...) key",
+  }),
   DATABASE_URL: DatabaseUrl,
 
   OPENAI_API_KEY: nonEmpty,

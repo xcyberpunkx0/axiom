@@ -3,13 +3,24 @@ import express from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import type { Env } from "./config/env";
+import { createSupabaseTokenVerifier, type TokenVerifier } from "./infrastructure/supabase";
 import { errorHandler } from "./middleware/error-handler";
 import { notFound } from "./middleware/not-found";
 import { genReqId } from "./middleware/request-id";
 import { healthRouter } from "./routes/health";
+import { workspaceRouter } from "./routes/workspace";
 import { serializers, type Logger } from "./shared/logger";
 
-export function createApp({ env, logger }: { env: Env; logger: Logger }) {
+export function createApp({
+  env,
+  logger,
+  verifyToken = createSupabaseTokenVerifier(env),
+}: {
+  env: Env;
+  logger: Logger;
+  /** Tests inject a fake; production verifies against Supabase Auth. */
+  verifyToken?: TokenVerifier;
+}) {
   const app = express();
 
   app.use(pinoHttp({ logger, genReqId, serializers }));
@@ -19,7 +30,8 @@ export function createApp({ env, logger }: { env: Env; logger: Logger }) {
   app.use(express.json({ limit: "64kb" }));
 
   app.use(healthRouter);
-  app.use("/api/v1", express.Router());
+  // Auth is per route, so unknown /api/v1 paths still get 404 rather than 401.
+  app.use("/api/v1", workspaceRouter({ env, verifyToken }));
 
   app.use(notFound);
   app.use(errorHandler);

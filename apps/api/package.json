@@ -8,12 +8,15 @@
     "build": "tsup",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
     "@axiom/contracts": "workspace:*",
+    "@supabase/supabase-js": "2.120.0",
     "cors": "2.8.6",
     "express": "5.3.0",
+    "express-rate-limit": "8.7.5",
     "helmet": "9.0.0",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
