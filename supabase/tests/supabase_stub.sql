@@ -12,5 +12,5 @@ create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true)::json->>'sub','')::uuid $$;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+-- Deliberately NO default privileges on public tables or functions: like a new
+-- Supabase project, the API roles get only what the migrations grant explicitly.

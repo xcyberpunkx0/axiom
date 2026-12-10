@@ -1,7 +1,7 @@
 -- Run against a throwaway Postgres 16 + pgvector after supabase_stub.sql and the migration.
 -- Every line should end in "true". Supabase CLI users: adapt to supabase test db (pgTAP).
 \set ON_ERROR_STOP 1
-grant all on all tables in schema public to service_role;
+-- Seeding below runs as the superuser; privilege checks use SET ROLE.
 insert into auth.users values ('aaaaaaaa-0000-0000-0000-000000000001'), ('bbbbbbbb-0000-0000-0000-000000000002');
 create function pg_temp.vec(seed float) returns extensions.vector language sql as
  $$ select (select array_agg(sin(seed * g)) from generate_series(1,1536) g)::extensions.vector $$;
@@ -97,3 +97,30 @@ do $$ begin
   values ('dc000000-0000-0000-0000-00000000000c','cccccccc-0000-0000-0000-000000000003',2,'c/2',repeat('b',64),1,'ready',true);
   raise notice 'T22 FAIL';
 exception when unique_violation then raise notice 'T22 second active ready version rejected: true'; end $$;
+
+-- Client privileges: reads its own rows, cannot write them
+set role authenticated; select set_config('request.jwt.claims','{"sub":"cccccccc-0000-0000-0000-000000000003"}',false);
+select 'T23 owner selects own rows: ' || ((select count(*) from documents) = 1 and (select count(*) from document_versions) = 1);
+do $$ begin
+  begin update documents set title = 'y' where id = 'dc000000-0000-0000-0000-00000000000c'; raise notice 'T24 FAIL update allowed';
+  exception when insufficient_privilege then raise notice 'T24 client update denied: true'; end;
+  begin delete from documents where id = 'dc000000-0000-0000-0000-00000000000c'; raise notice 'T25 FAIL delete allowed';
+  exception when insufficient_privilege then raise notice 'T25 client delete denied: true'; end;
+end $$;
+reset role;
+
+-- Service-role privileges: the API and worker write as service_role, not superuser
+insert into auth.users values ('dddddddd-0000-0000-0000-000000000004');
+set role service_role;
+insert into documents (id, user_id, title) values ('dd000000-0000-0000-0000-00000000000d','dddddddd-0000-0000-0000-000000000004','Svc');
+insert into document_versions (id, document_id, user_id, version_number, storage_path, file_sha256, file_size_bytes, status)
+values ('d1000000-0000-0000-0000-00000000000d','dd000000-0000-0000-0000-00000000000d','dddddddd-0000-0000-0000-000000000004',1,'d/1',repeat('d',64),1,'embedding');
+insert into document_chunks (version_id, document_id, user_id, chunk_index, page_start, page_end, content, embedding_text, extraction_method, token_count, embedding)
+values ('d1000000-0000-0000-0000-00000000000d','dd000000-0000-0000-0000-00000000000d','dddddddd-0000-0000-0000-000000000004',0,1,1,'x','x','native',1,pg_temp.vec(3.0));
+select 'T26 service_role inserts and activates: ' || (activate_document_version('d1000000-0000-0000-0000-00000000000d') is null);
+update documents set title = 'Svc renamed' where id = 'dd000000-0000-0000-0000-00000000000d';
+select 'T27 service_role updates: ' || (title = 'Svc renamed') from documents where id = 'dd000000-0000-0000-0000-00000000000d';
+delete from documents where id = 'dd000000-0000-0000-0000-00000000000d';
+select 'T28 service_role delete cascades: ' || ((select count(*) from document_versions where user_id = 'dddddddd-0000-0000-0000-000000000004')
+  + (select count(*) from document_chunks where user_id = 'dddddddd-0000-0000-0000-000000000004') = 0);
+reset role;

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Stub-based SQL invariant checks: runs the migration on plain Postgres + pgvector
 # with supabase_stub.sql standing in for Supabase's auth schema and roles.
-# Real checks against a Supabase stack arrive in Phase 2.
+# The stub grants nothing by default, so missing privileges fail here too.
+# Checks against the real Supabase project: pnpm test:integration.
 set -euo pipefail
 
 : "${TEST_DATABASE_URL:?TEST_DATABASE_URL must be set (see .env.example)}"
 
 cd "$(dirname "$0")/.."
-EXPECTED=24
+EXPECTED=30
 
 files=(-f supabase/tests/supabase_stub.sql)
 for migration in supabase/migrations/*.sql; do files+=(-f "$migration"); done
