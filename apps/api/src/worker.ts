@@ -1,5 +1,6 @@
 import { EnvError, loadEnv, type Env } from "./config/env";
 import { createPool } from "./infrastructure/db";
+import { createOpenAI, isKeyAccepted } from "./infrastructure/openai";
 import { createBoss, createQueues, INGEST_CONCURRENCY, QUEUES } from "./infrastructure/queue";
 import { createIngestion, ingestionDeps } from "./services/ingestion-service";
 import { createLogger } from "./shared/logger";
@@ -29,7 +30,15 @@ async function shutdown(signal: NodeJS.Signals) {
 process.once("SIGTERM", shutdown);
 process.once("SIGINT", shutdown);
 
-try {
+async function start() {
+  // Before any job is taken: a bad key must fail the deploy, not the documents.
+  if (!(await isKeyAccepted(createOpenAI(env.OPENAI_API_KEY), logger))) {
+    logger.fatal("OpenAI rejected OPENAI_API_KEY, so the worker cannot run");
+    // Not process.exit(): on Windows, Node crashes if it exits right after a request.
+    process.exitCode = 1;
+    return;
+  }
+
   await boss.start();
   await createQueues(boss);
   const ingestion = createIngestion(ingestionDeps({ env, pool, boss, logger }));
@@ -42,6 +51,10 @@ try {
     ingestion.giveUp(job?.data, job?.sourceOutput),
   );
   logger.info("worker ready");
+}
+
+try {
+  await start();
 } catch (err) {
   logger.fatal({ err }, "worker failed to start");
   process.exit(1);

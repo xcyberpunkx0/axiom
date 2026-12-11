@@ -11,6 +11,7 @@ export const MAX_RETRIES = 2;
 /** Timeout, conflict, rate limit. */
 const TRANSIENT_4XX = new Set([408, 409, 429]);
 
+const KEY_CHECK_TIMEOUT_MS = 10_000;
 const EMBEDDING_TIMEOUT_MS = 60_000;
 export const EMBEDDING_DIMENSIONS = 1536;
 /** Stays under the API's 300,000 tokens per request even if every input is of the maximum length. */
@@ -50,6 +51,20 @@ export function createOpenAI(
     logLevel: "off",
     ...options,
   });
+}
+
+/** False only when OpenAI refuses the key. An outage says nothing about the key. */
+export async function isKeyAccepted(client: OpenAI, logger: Logger): Promise<boolean> {
+  try {
+    await client.models.list({ timeout: KEY_CHECK_TIMEOUT_MS });
+    return true;
+  } catch (err) {
+    // Never the message: OpenAI's quotes part of the key.
+    const status = err instanceof OpenAI.APIError ? err.status : undefined;
+    if (status === 401) return false;
+    logger.warn({ status }, "could not check the OpenAI key");
+    return true;
+  }
 }
 
 /**

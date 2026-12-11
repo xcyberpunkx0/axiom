@@ -5,6 +5,7 @@ import {
   createOpenAI,
   createTranscriber,
   EMBEDDING_DIMENSIONS,
+  isKeyAccepted,
   MAX_RETRIES,
 } from "./openai";
 
@@ -37,6 +38,45 @@ function setup(response: object, httpStatus = 200) {
   const log = createCaptureLogger();
   return { bodies, log, transcribe: createTranscriber(client, "test-vision-model", log.logger) };
 }
+
+describe("isKeyAccepted", () => {
+  const check = async (fetch: typeof globalThis.fetch) => {
+    const log = createCaptureLogger();
+    const client = createOpenAI("sk-test-key", { fetch, maxRetries: 0 });
+    return { accepted: await isKeyAccepted(client, log.logger), logged: log.text() };
+  };
+  const error = { error: { message: "Incorrect API key provided: sk-test-key" } };
+
+  it.each([
+    [200, true],
+    [401, false],
+    // Not proof of a bad key: a restricted key, a rate limit, an outage.
+    [403, true],
+    [429, true],
+    [500, true],
+  ])("on status %i gives %s", async (status, accepted) => {
+    const result = await check(async () => Response.json({ data: [], ...error }, { status }));
+    expect(result.accepted).toBe(accepted);
+    expect(result.logged).not.toContain("sk-test-key");
+  });
+
+  it("does not blame the key when OpenAI cannot be reached", async () => {
+    const result = await check(async () => {
+      throw new TypeError("fetch failed");
+    });
+    expect(result.accepted).toBe(true);
+    expect(result.logged).toContain("could not check the OpenAI key");
+  });
+
+  it("asks OpenAI for its model list, with the key", async () => {
+    const calls: [string, string | null][] = [];
+    await check(async (url, init) => {
+      calls.push([String(url), new Headers(init?.headers).get("authorization")]);
+      return Response.json({ data: [] });
+    });
+    expect(calls).toEqual([["https://api.openai.com/v1/models", "Bearer sk-test-key"]]);
+  });
+});
 
 describe("createTranscriber", () => {
   it.each([
