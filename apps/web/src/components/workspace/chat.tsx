@@ -50,7 +50,9 @@ export function Chat({ onCite }: { onCite?: (citations: Citation[], n: number) =
 
   // Leaving the workspace stops the answer, and the work behind it on the server.
   useEffect(() => () => request.current?.abort(), []);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [turns.length]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [turns.length]);
 
   // Greyed out once a cited version is no longer the one searched, so it can't be mistaken
   // for a current answer, or carry an old fact into a follow-up as history.

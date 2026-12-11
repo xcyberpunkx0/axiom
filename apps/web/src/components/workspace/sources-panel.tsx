@@ -18,10 +18,9 @@ export function SourcesPanel({
   selected: number | null;
 }) {
   const selectedItem = useRef<HTMLLIElement>(null);
-  useEffect(
-    () => selectedItem.current?.scrollIntoView({ block: "nearest" }),
-    [citations, selected],
-  );
+  useEffect(() => {
+    selectedItem.current?.scrollIntoView({ block: "nearest" });
+  }, [citations, selected]);
 
   if (citations.length === 0) {
     return (
