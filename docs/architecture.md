@@ -44,6 +44,7 @@ Next.js (Vercel) ──REST + SSE──▶ Express API (Railway) ──▶ Supab
 
 - API and worker share modules; two entry points (`server.ts`, `worker.ts`). Locally `pnpm local` runs both. In production run two Railway services from the same repo; fallback flag `RUN_WORKER_IN_PROCESS=true` if only one service is available (PDF parsing is CPU-bound, so separate is preferred).
 - Database connections: user-scoped reads via supabase-js with the user's JWT; service writes and pg-boss via `pg` on the **session pooler** URL.
+- Web app (`/workspace`): three panes, with the library as a drawer below 768px and sources as a drawer below 1024px. Light or dark follows the system setting. TanStack Query polls documents every 2s while any is processing and the revision every 10s; the Query client lives inside the workspace, so signing out discards it, and a different account signing in from another tab reloads the page. Greyed-out answers are not sent as history. "60 of 100 pages indexed" shows only when pages were really skipped (blank pages don't count).
 
 ## 4. Data model
 
@@ -228,7 +229,7 @@ Word/Excel/PowerPoint (PDF covers the brief; MarkItDown sidecar behind `Document
 | 3. Ingestion       | 6     | Upload → parse → chunk → embed → activate; status polling; vision fallback; idempotent retry     |
 | 4. RAG engine      | 6     | Rewrite, hybrid search, relevance gate, structured generation, verification, release check, SSE  |
 | 5. Lifecycle       | 3     | Replace, retry, delete + storage cleanup, signed file URL                                        |
-| 6. Frontend        | 5     | Library, chat, citation panel with PDF page, status states, greyed stale answers                 |
+| 6. Frontend        | 5     | Library, chat, citation panel linking to the original page, status states, greyed stale answers  |
 | 7. Eval + deploy   | 4     | `pnpm eval` numbers, Vercel + Railway live, smoke test                                           |
 | 8. Submission      | 3     | README, `docs/ai-usage.md`, demo video                                                           |
 
