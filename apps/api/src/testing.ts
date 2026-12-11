@@ -19,6 +19,21 @@ export const validEnvSource = {
 /** For apps whose test never uploads. */
 export const noUpload = () => Promise.reject(new Error("unexpected upload"));
 
+/** For apps whose test never chats. */
+export const noChat = () => Promise.reject(new Error("unexpected question"));
+
+/** The events in a `text/event-stream` body, in order. */
+export function parseSse(body: string): { event: string; data: unknown }[] {
+  return body
+    .split("\n\n")
+    .filter(Boolean)
+    .map((frame) => {
+      const [, event, data] = /^event: (\w+)\ndata: (.+)$/.exec(frame) ?? [];
+      if (!event || !data) throw new Error(`not an event: ${frame}`);
+      return { event, data: JSON.parse(data) as unknown };
+    });
+}
+
 /** A valid PDF. Different titles give different bytes. */
 export async function createPdf(pages = 1, title = "Test"): Promise<Buffer> {
   const doc = await PDFDocument.create();

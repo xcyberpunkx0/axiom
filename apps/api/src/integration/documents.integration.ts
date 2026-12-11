@@ -13,7 +13,7 @@ import { createBoss, createQueues, QUEUES } from "../infrastructure/queue";
 import { createUserClient, NO_SESSION } from "../infrastructure/supabase";
 import { createServiceClient } from "../repositories/service-client";
 import { createUploadDocument, uploadDeps } from "../services/document-service";
-import { createCaptureLogger, createPdf } from "../testing";
+import { createCaptureLogger, createPdf, noChat } from "../testing";
 
 process.loadEnvFile(new URL("../../.env", import.meta.url));
 const env = loadEnv(process.env);
@@ -23,7 +23,12 @@ const capture = createCaptureLogger();
 const pool = createPool(env.DATABASE_URL, 3, capture.logger);
 const boss = createBoss(pool, capture.logger, "worker");
 const deps = uploadDeps({ env, pool, boss, logger: capture.logger });
-const app = createApp({ env, logger: capture.logger, uploadDocument: createUploadDocument(deps) });
+const app = createApp({
+  env,
+  logger: capture.logger,
+  uploadDocument: createUploadDocument(deps),
+  answerQuestion: noChat,
+});
 
 interface TestUser {
   id: string;

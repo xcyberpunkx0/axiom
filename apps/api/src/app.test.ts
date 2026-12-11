@@ -8,7 +8,7 @@ import { loadEnv } from "./config/env";
 import { errorHandler } from "./middleware/error-handler";
 import { genReqId } from "./middleware/request-id";
 import { serializers } from "./shared/logger";
-import { createCaptureLogger, noUpload, validEnvSource } from "./testing";
+import { createCaptureLogger, noChat, noUpload, validEnvSource } from "./testing";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -18,6 +18,7 @@ function setup() {
     env: loadEnv(validEnvSource),
     logger: capture.logger,
     uploadDocument: noUpload,
+    answerQuestion: noChat,
   });
   return { app, ...capture };
 }

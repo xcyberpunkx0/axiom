@@ -8,7 +8,7 @@ import { loadEnv } from "../config/env";
 import { createSupabaseTokenVerifier, type TokenVerifier } from "../infrastructure/supabase";
 import { AppError } from "../shared/errors";
 import { serializers } from "../shared/logger";
-import { createCaptureLogger, noUpload, validEnvSource } from "../testing";
+import { createCaptureLogger, noChat, noUpload, validEnvSource } from "../testing";
 import { errorHandler } from "./error-handler";
 import { getAuth, requireAuth } from "./auth";
 import { createChatRateLimit, createUploadRateLimit } from "./rate-limit";
@@ -32,6 +32,7 @@ describe("requireAuth on GET /api/v1/workspace/revision", () => {
       env: loadEnv(validEnvSource),
       logger: capture.logger,
       uploadDocument: noUpload,
+      answerQuestion: noChat,
       verifyToken,
     });
     return { app, ...capture };

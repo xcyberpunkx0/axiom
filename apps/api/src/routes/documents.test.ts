@@ -5,7 +5,7 @@ import { createApp } from "../app";
 import { loadEnv } from "../config/env";
 import type { UploadDocument } from "../services/document-service";
 import { AppError } from "../shared/errors";
-import { createCaptureLogger, validEnvSource } from "../testing";
+import { createCaptureLogger, noChat, validEnvSource } from "../testing";
 
 // Reading documents back needs RLS, so the 200 and 202 responses are covered
 // in integration/documents.integration.ts.
@@ -22,6 +22,7 @@ function setup() {
     env: loadEnv({ ...validEnvSource, MAX_FILE_SIZE_MB: "1" }),
     logger: capture.logger,
     uploadDocument,
+    answerQuestion: noChat,
     verifyToken: async (token) => (token === "token" ? USER : null),
   });
   const post = () => request(app).post("/api/v1/documents").set("Authorization", "Bearer token");

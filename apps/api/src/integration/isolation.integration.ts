@@ -10,7 +10,7 @@ import { createApp } from "../app";
 import { loadEnv } from "../config/env";
 import { createUserClient, NO_SESSION } from "../infrastructure/supabase";
 import { createServiceClient } from "../repositories/service-client";
-import { createCaptureLogger, noUpload } from "../testing";
+import { createCaptureLogger, noChat, noUpload } from "../testing";
 
 process.loadEnvFile(new URL("../../.env", import.meta.url));
 const env = loadEnv(process.env);
@@ -196,7 +196,12 @@ describe("cross-user isolation (real Supabase)", () => {
 
   describe("GET /api/v1/workspace/revision with the real verifier", () => {
     const capture = createCaptureLogger();
-    const app = createApp({ env, logger: capture.logger, uploadDocument: noUpload });
+    const app = createApp({
+      env,
+      logger: capture.logger,
+      uploadDocument: noUpload,
+      answerQuestion: noChat,
+    });
     const revision = () => request(app).get("/api/v1/workspace/revision");
 
     it("returns the owner's revision and 0 for a user with no documents", async () => {

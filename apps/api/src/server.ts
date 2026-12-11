@@ -2,6 +2,7 @@ import { createApp } from "./app";
 import { EnvError, loadEnv, type Env } from "./config/env";
 import { createPool } from "./infrastructure/db";
 import { createBoss } from "./infrastructure/queue";
+import { chatDeps, createChat } from "./services/chat-service";
 import { createUploadDocument, uploadDeps } from "./services/document-service";
 import { createLogger } from "./shared/logger";
 
@@ -26,7 +27,8 @@ try {
 }
 
 const uploadDocument = createUploadDocument(uploadDeps({ env, pool, boss, logger }));
-const server = createApp({ env, logger, uploadDocument }).listen(env.PORT, () => {
+const answerQuestion = createChat(chatDeps(env, logger));
+const server = createApp({ env, logger, uploadDocument, answerQuestion }).listen(env.PORT, () => {
   logger.info({ port: env.PORT }, "api listening");
 });
 
