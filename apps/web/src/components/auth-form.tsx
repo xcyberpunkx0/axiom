@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 
 // Matches the minimum password length configured in Supabase Auth.
@@ -76,7 +77,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             type="email"
             required
             autoComplete="email"
-            className="rounded-md border border-zinc-300 px-3 py-2 font-normal"
+            className="rounded-md border border-input px-3 py-2 font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
@@ -87,25 +88,21 @@ export function AuthForm({ mode }: { mode: Mode }) {
             required
             minLength={mode === "signup" ? MIN_PASSWORD_LENGTH : undefined}
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            className="rounded-md border border-zinc-300 px-3 py-2 font-normal"
+            className="rounded-md border border-input px-3 py-2 font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-        >
+        <Button type="submit" size="lg" disabled={pending}>
           {pending ? "Please wait…" : copy.submit}
-        </button>
+        </Button>
       </form>
-      <p className="text-sm text-zinc-600">
+      <p className="text-sm text-muted-foreground">
         {copy.alt}{" "}
-        <Link href={copy.altHref} className="font-medium text-zinc-900 underline">
+        <Link href={copy.altHref} className="font-medium text-primary underline">
           {copy.altLabel}
         </Link>
       </p>

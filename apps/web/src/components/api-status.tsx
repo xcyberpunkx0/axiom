@@ -13,7 +13,7 @@ const LABEL: Record<Status, string> = {
 };
 
 const DOT: Record<Status, string> = {
-  checking: "bg-zinc-400",
+  checking: "bg-muted-foreground",
   ok: "bg-emerald-500",
   down: "bg-red-500",
 };
@@ -43,7 +43,7 @@ export function ApiStatus() {
   }, []);
 
   return (
-    <p role="status" className="inline-flex items-center gap-2 text-sm text-zinc-600">
+    <p role="status" className="inline-flex items-center gap-2 text-sm text-muted-foreground">
       <span aria-hidden className={`size-2 rounded-full ${DOT[status]}`} />
       {LABEL[status]}
     </p>

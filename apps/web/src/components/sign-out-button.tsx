@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 
 export function SignOutButton() {
@@ -13,12 +14,8 @@ export function SignOutButton() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={signOut}
-      className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium"
-    >
+    <Button variant="outline" size="sm" onClick={signOut}>
       Sign out
-    </button>
+    </Button>
   );
 }
