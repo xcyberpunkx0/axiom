@@ -47,7 +47,7 @@ Next.js (Vercel) ──REST + SSE──▶ Express API (Railway) ──▶ Supab
 
 ## 4. Data model
 
-Source of truth: `supabase/migrations/20261210120000_init.sql`. Verified by `supabase/tests/tests.sql` (24 invariant checks).
+Source of truth: `supabase/migrations/20261210120000_init.sql`. Verified by `supabase/tests/tests.sql` (33 invariant checks).
 
 - `documents`: logical document, `status ∈ {processing, ready, updating, failed, update_failed}`.
 - `document_versions`: one per upload; `is_active` (≤1 per document, must be `ready`), `summary`, `suggested_questions`.
@@ -63,7 +63,15 @@ Source of truth: `supabase/migrations/20261210120000_init.sql`. Verified by `sup
 2. Upload the file to `documents/{userId}/{documentId}/{versionId}.pdf`, with no database connection held.
 3. One short transaction, under a per-user advisory lock: re-check the duplicate and the document limit, insert `documents` (status `processing`) and `document_versions` (status `queued`), enqueue `ingest-version`. Return **202** with the document. If the transaction fails, or the re-check finds a duplicate or a full account, delete the uploaded file (best effort).
 4. Worker `ingest-version`:
-   1. `parsing`: `unpdf` text per page. Page needs vision if `chars < 200` or the numeric/short-token ratio suggests a table. Split those pages with `pdf-lib`, send each to the generation model as a PDF file: "Transcribe to Markdown. Tables as Markdown tables. Add nothing." Mark resulting chunks `extraction_method = 'vision'`. Max page count 300.
+   1. `parsing`: `unpdf` text per page, with headings inferred from font size. A page needs vision if any of these heuristics holds:
+      - it has fewer than 200 characters of native text;
+      - its text is laid out like a table (several rows of short cells separated by wide gaps);
+      - images cover more than 25% of it, by drawn area. Not counted: an image over 95% of a page that has more than 300 characters of text (a scan or background behind a text layer), and an image repeated on more than half of the pages (letterhead).
+
+      Split those pages with `pdf-lib` and send each to `VISION_MODEL` as a one-page PDF. The reply uses Structured Outputs, `{ status, markdown }`, so a remark about the page can never be indexed as its text: `content` → indexed with `extraction_method = 'vision'`; `blank` → an empty page, no chunks; `unreadable` → the page's native text is indexed instead (`extraction_method = 'native'`, warning `PARTIALLY_UNREADABLE`), or, if it has none, the page is skipped and counted in `skipped_page_count` (warning `UNREADABLE_PAGES`). A `blank` page that has native text, or images covering more than 25% of it, is suspicious and treated as `unreadable`. A truncated or refused reply fails the version.
+
+      Limits: 300 pages, 60 vision pages per document, 4 vision calls at a time across the whole worker process. Pages past the 60 keep their native text if they have at least 200 characters, otherwise they are skipped and counted; the version gets the warning `VISION_PAGE_LIMIT_REACHED`. A document with no usable content at all fails. Page counts and warnings are stored on the version; `error_code` is for failed versions only.
+
    2. Chunk: split on headings and page boundaries, ~500 tokens, ~80 overlap for prose. Tables kept whole up to ~1,000 tokens, otherwise split by rows with the header repeated; rows serialised as `Header: value | …`. Build `embedding_text = "Document: {title} > {section path} > Page {n}\n" + content`.
    3. `embedding`: batch embed `embedding_text`. In one transaction: delete existing chunks for this version (idempotent retry), insert all chunks.
    4. One transaction: `select activate_document_version($versionId)` → previous storage path; enqueue `delete-storage-objects` for it on the same connection (verify the pg-boss option for sending inside an external transaction against the installed version). Commit.
@@ -108,12 +116,12 @@ export const GroundedAnswer = z
 
 6. Verify every evidence item (`citation-validator.ts`):
    - `normalize`: NFKC, lowercase, unify quotes/dashes, strip Markdown table pipes and emphasis, collapse whitespace.
-   - Pass if `normalize(quote)` is a substring of `normalize(chunk.content)`.
+   - Pass if `normalize(quote)` is a substring of `normalize(chunk.content)` that starts and ends at token boundaries: "5 days" must not match "15 days".
    - Else tokenise (`[\p{L}\p{N}]+(?:[.,]\p{N}+)*`); every token containing a digit must exist in the chunk; best sliding window overlap ≥ 0.85 of quote tokens; quote ≥ 3 tokens.
    - Excerpt shown = the matched span of the original `content`.
    - Any failure → regenerate once with the failure reason; second failure → `insufficient_evidence`.
 7. `versions_still_active(cited version ids)` with the user's JWT. False → "Your documents changed while I was answering. Please ask again."
-8. `event: answer` with `{ status, claims[{ text, citations[n] }], citations[{ n, documentId, documentTitle, version, page, excerpt, extractionMethod }], workspaceRevision }`. Citations from vision-transcribed pages show an "AI-transcribed page" badge and a link to the original page.
+8. `event: answer` with `{ status, claims[{ text, citations[n] }], citations[{ n, documentId, documentTitle, version, page, excerpt, extractionMethod }], workspaceRevision }`. Citations from vision-transcribed pages show the label "AI-transcribed content. Verify against the original page." and a link to that page.
 
 ## 7. API
 
@@ -166,7 +174,21 @@ Word/Excel/PowerPoint (PDF covers the brief; MarkItDown sidecar behind `Document
 
 ## 11. Biggest risks
 
-1. Vision transcription can misread a table cell; mitigated by the "AI-transcribed page" badge and link to the original, not eliminated.
+1. Vision transcription can misread a value, and quote verification cannot catch it: the quote is checked against the transcript, not the page. Mitigated by the label "AI-transcribed content. Verify against the original page." and a link to that page, not eliminated. Measured on 2026-12-11 with `gpt-6-luna`, on small hand-made samples (an indication, not a benchmark):
+
+   | Page                                                 | Result                                                                                                                                                                                                       |
+   | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | Table with a text layer                              | 1 of 1 correct                                                                                                                                                                                               |
+   | Same, text in scrambled order, with empty cells      | 6 of 6 correct                                                                                                                                                                                               |
+   | Rotated scan of a table                              | 6 of 6 correct                                                                                                                                                                                               |
+   | Prose plus a scanned table                           | 6 of 6 correct                                                                                                                                                                                               |
+   | Digits drawn as seven-segment shapes, no text layer  | At least 3 of 7 **wrong** (`482771` or `482711` for `48271`)                                                                                                                                                 |
+   | Blurred scan, still legible (blur radius 4 and 8 px) | 9 of 10 fully correct, 1 with a value that did not match                                                                                                                                                     |
+   | Blurred scan, illegible (10 to 13 px)                | 20 of 20 `unreadable`. Before the prompt said "never guess", 8 of 12 were returned as `content`, most of them with **invented numbers**: the same hotel limit came back as 140 in one run and 150 in another |
+   | Blank pages (four kinds)                             | 4 of 4 `blank`                                                                                                                                                                                               |
+
+   `blank` and `unreadable` are the model's own judgement: a page wrongly called blank is lost without a warning unless it has native text or a large image (vector drawings are not detected). On a partly unreadable page only the native text is searchable, so a table in an image on it is missing. The rules choosing vision pages are heuristics too: a table they miss is indexed as plain native text, headings in bold at body size are not recognised, and the image rule ignores clipping and tiling patterns.
+
 2. Quote verification proves a passage exists, not that it supports the claim; measured by eval, not guaranteed.
 3. External AI provider processes document content (`store: false` reduces but does not equal zero retention); disclosed in README.
 4. Relevance floor trades false refusals against wrong answers; tuned on a small eval set.

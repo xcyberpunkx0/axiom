@@ -124,7 +124,7 @@ Install shadcn/ui and TanStack Query.
 1. /workspace three-pane layout: left document library (upload, status pill per state, version badge, "Upload new version", delete with confirmation, AI overview labelled "AI-generated, uncited"); centre chat; right citation panel.
 2. Status polling with TanStack Query while anything is processing; poll workspace revision.
 3. Chat: suggested questions as chips, SSE progress messages, answer rendered as claims with citation chips, abstain states with their reason (not found vs updating), chat history in memory only (note in UI: "Chats aren't saved").
-4. Citation panel: document, version, page, verified excerpt, "AI-transcribed page" badge for vision chunks, "View original page" via signed URL in an iframe/PDF viewer at that page.
+4. Citation panel: document, version, page, verified excerpt, "AI-transcribed content. Verify against the original page." label for vision chunks, "View original page" via signed URL in an iframe/PDF viewer at that page.
 5. When the revision changes, grey out answers whose cited versions are no longer active.
 6. Mobile: library and citation panel as drawers. Accessible: keyboard, focus, aria-live for status.
 
