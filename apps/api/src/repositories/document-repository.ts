@@ -248,6 +248,26 @@ export async function deleteFailedVersions(
     .map((row) => row.storage_path);
 }
 
+/** Puts the newest version back in line, if it failed. Returns its id, or null. */
+export async function requeueFailedVersion(
+  tx: Transaction,
+  { userId, documentId }: OwnedDocument,
+): Promise<string | null> {
+  const { rows } = await tx.query(
+    `update public.document_versions
+        set status = 'queued', error_code = null, error_message = null, updated_at = now()
+      where id = (select id
+                    from public.document_versions
+                   where document_id = $1 and user_id = $2
+                   order by version_number desc
+                   limit 1)
+        and status = 'failed'
+      returning id`,
+    [documentId, userId],
+  );
+  return rows.length > 0 ? z.object({ id: z.uuid() }).parse(rows[0]).id : null;
+}
+
 /** Takes the document out of search until its newest version is ready. */
 export async function markPending(
   tx: Transaction,

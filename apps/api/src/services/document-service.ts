@@ -31,6 +31,8 @@ export interface DocumentService {
   upload(input: UploadInput): Promise<{ documentId: string; created: boolean }>;
   /** Adds a version. The document leaves search until that version is ready. */
   replace(input: ReplaceInput): Promise<void>;
+  /** Processes a failed version again. */
+  retry(owner: documentRepository.OwnedDocument): Promise<void>;
 }
 
 export interface DocumentDeps {
@@ -44,6 +46,7 @@ export interface DocumentDeps {
     | "lockDocument"
     | "insertVersion"
     | "deleteFailedVersions"
+    | "requeueFailedVersion"
     | "markPending"
   >;
   storage: Pick<FileStorage, "upload" | "remove">;
@@ -93,6 +96,9 @@ async function checkPdf(file: Buffer, maxPages: number): Promise<{ pageCount: nu
 
 const stillProcessing = () =>
   AppError.conflict("This document is still being processed. Try again when it has finished.");
+
+const nothingToRetry = () =>
+  AppError.conflict("Only a document that could not be processed can be retried.");
 
 export function createDocumentService(deps: DocumentDeps): DocumentService {
   const { limits, documents, storage, transaction, enqueueIngestion, logger } = deps;
@@ -187,6 +193,19 @@ export function createDocumentService(deps: DocumentDeps): DocumentService {
         await documents.markPending(tx, owner);
         await enqueueIngestion(tx, { versionId: version.versionId, userId });
         return true;
+      });
+    },
+
+    async retry(owner) {
+      await transaction(async (tx) => {
+        const status = await documents.lockDocument(tx, owner);
+        if (!status) throw AppError.notFound("Document not found");
+        if (status !== "failed" && status !== "update_failed") throw nothingToRetry();
+
+        const versionId = await documents.requeueFailedVersion(tx, owner);
+        if (!versionId) throw nothingToRetry();
+        await documents.markPending(tx, owner);
+        await enqueueIngestion(tx, { versionId, userId: owner.userId });
       });
     },
   };

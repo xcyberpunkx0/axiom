@@ -10,6 +10,7 @@ import { createDocumentService, titleFromFilename, type DocumentDeps } from "./d
 const USER = "00000000-0000-4000-8000-00000000000a";
 const EXISTING = "00000000-0000-4000-8000-0000000000ee";
 const DOCUMENT = "00000000-0000-4000-8000-0000000000dd";
+const VERSION = "00000000-0000-4000-8000-0000000000bb";
 const db = {} as SupabaseClient;
 const tx = {} as Transaction;
 
@@ -34,6 +35,7 @@ function setup({
   count = 0 as number,
   lockedCount = count as number,
   status = "ready" as DocumentStatus | null,
+  failedVersion = VERSION as string | null,
   failedPaths = [] as string[],
   failAt = "",
   removeFails = false,
@@ -59,6 +61,10 @@ function setup({
     deleteFailedVersions: vi.fn<DocumentDeps["documents"]["deleteFailedVersions"]>(async () => {
       step("delete failed");
       return failedPaths;
+    }),
+    requeueFailedVersion: vi.fn<DocumentDeps["documents"]["requeueFailedVersion"]>(async () => {
+      step("requeue");
+      return failedVersion;
     }),
     markPending: vi.fn<DocumentDeps["documents"]["markPending"]>(async () => step("mark")),
   };
@@ -96,9 +102,11 @@ function setup({
   const run = (file: Buffer, filename = "Policy.pdf") =>
     service.upload({ userId: USER, db, filename, file });
   const replace = (file: Buffer) => service.replace({ userId: USER, documentId: DOCUMENT, file });
+  const retry = () => service.retry({ userId: USER, documentId: DOCUMENT });
   return {
     run,
     replace,
+    retry,
     calls,
     documents,
     storage,
@@ -271,6 +279,40 @@ describe("replace", () => {
       message: expect.stringMatching(message),
     });
     expect(calls).toEqual([]);
+  });
+});
+
+describe("retry", () => {
+  it.each<DocumentStatus>(["failed", "update_failed"])(
+    "queues the failed version of a %s document again",
+    async (status) => {
+      const t = setup({ status });
+      await t.retry();
+
+      expect(t.calls).toEqual(["begin", "lock", "requeue", "mark", "enqueue", "commit"]);
+      const owner = { userId: USER, documentId: DOCUMENT };
+      expect(t.documents.lockDocument).toHaveBeenCalledWith(tx, owner);
+      expect(t.documents.requeueFailedVersion).toHaveBeenCalledWith(tx, owner);
+      expect(t.documents.markPending).toHaveBeenCalledWith(tx, owner);
+      expect(t.enqueueIngestion).toHaveBeenCalledWith(tx, { versionId: VERSION, userId: USER });
+    },
+  );
+
+  it.each<[DocumentStatus | null, string]>([
+    ["ready", "CONFLICT"],
+    ["processing", "CONFLICT"],
+    ["updating", "CONFLICT"],
+    [null, "NOT_FOUND"],
+  ])("a %s document is left alone", async (status, code) => {
+    const { retry, calls } = setup({ status });
+    await expect(retry()).rejects.toMatchObject({ code });
+    expect(calls).toEqual(["begin", "lock", "rollback"]);
+  });
+
+  it("refuses when the newest version did not fail", async () => {
+    const { retry, calls } = setup({ status: "failed", failedVersion: null });
+    await expect(retry()).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(calls).toEqual(["begin", "lock", "requeue", "rollback"]);
   });
 });
 

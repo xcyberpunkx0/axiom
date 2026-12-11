@@ -19,7 +19,11 @@ export const validEnvSource = {
 
 const unexpected = () => Promise.reject(new Error("unexpected document call"));
 /** For apps whose test never changes a document. */
-export const noDocuments: DocumentService = { upload: unexpected, replace: unexpected };
+export const noDocuments: DocumentService = {
+  upload: unexpected,
+  replace: unexpected,
+  retry: unexpected,
+};
 
 /** For apps whose test never chats. */
 export const noChat = () => Promise.reject(new Error("unexpected question"));

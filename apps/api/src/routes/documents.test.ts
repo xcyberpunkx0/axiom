@@ -142,6 +142,27 @@ describe("POST /api/v1/documents/:id/versions", () => {
   });
 });
 
+describe("POST /api/v1/documents/:id/retry", () => {
+  const retry = (app: ReturnType<typeof setup>["app"], id: string) =>
+    request(app).post(`/api/v1/documents/${id}/retry`);
+
+  it("needs a token", async () => {
+    expectEnvelope(await retry(setup().app, USER), 401, "UNAUTHENTICATED");
+  });
+
+  it("returns 404 for an id that is not a UUID", async () => {
+    const res = await retry(setup().app, "nope").set("Authorization", "Bearer token");
+    expectEnvelope(res, 404, "NOT_FOUND");
+  });
+
+  it("shares the upload limit", async () => {
+    const { app, post } = setup();
+    for (let i = 0; i < 10; i++) await post();
+    const res = await retry(app, "nope").set("Authorization", "Bearer token");
+    expectEnvelope(res, 429, "RATE_LIMITED");
+  });
+});
+
 describe("GET /api/v1/documents/:id", () => {
   it("returns 404 for an id that is not a UUID", async () => {
     const res = await request(setup().app)

@@ -40,8 +40,10 @@ export function documentsRouter({
 }) {
   const router = Router();
   const auth = requireAuth(verifyToken);
+  // One limit for everything that starts processing, which costs money.
+  const limited = [auth, createUploadRateLimit()];
   // Order matters: nothing is buffered for a caller who is signed out or over the limit.
-  const acceptFile = [auth, createUploadRateLimit(), receiveFile(env.MAX_FILE_SIZE_MB)];
+  const acceptFile = [...limited, receiveFile(env.MAX_FILE_SIZE_MB)];
 
   function requireFile(req: Request) {
     if (!req.file) throw AppError.badRequest("Send one PDF in the `file` field.");
@@ -84,6 +86,14 @@ export function documentsRouter({
     const db = createUserClient(env, accessToken);
     const { id: documentId } = await getOwned(db, userId, req.params.id);
     await documents.replace({ userId, documentId, file });
+    res.status(202).json(await getOwned(db, userId, documentId));
+  });
+
+  router.post("/documents/:id/retry", limited, async (req: Request, res: Response) => {
+    const { userId, accessToken } = getAuth(req);
+    const db = createUserClient(env, accessToken);
+    const { id: documentId } = await getOwned(db, userId, req.params.id);
+    await documents.retry({ userId, documentId });
     res.status(202).json(await getOwned(db, userId, documentId));
   });
 
