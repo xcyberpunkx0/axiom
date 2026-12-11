@@ -1,7 +1,9 @@
+import { GroundedAnswerOutput } from "@axiom/contracts";
 import { describe, expect, it } from "vitest";
 import { createCaptureLogger } from "../testing";
 import {
   createEmbedder,
+  createGenerator,
   createOpenAI,
   createTranscriber,
   EMBEDDING_DIMENSIONS,
@@ -246,5 +248,124 @@ describe("createEmbedder", () => {
   ])("rejects %s", async (_name, change) => {
     const { embedder } = setupEmbedder(change);
     await expect(embedder.embed(texts)).rejects.toMatchObject({ code: "AI_UNAVAILABLE" });
+  });
+});
+
+describe("createGenerator", () => {
+  const grounded = {
+    status: "answered",
+    claims: [{ text: "SECRET CLAIM", evidence: [{ sourceId: "S1", quote: "SECRET QUOTE" }] }],
+  };
+  const args = {
+    purpose: "answer" as const,
+    instructions: "Answer from the sources.",
+    input: "SECRET INPUT",
+    schema: GroundedAnswerOutput,
+  };
+
+  function setupGenerator(response: object, httpStatus = 200) {
+    const bodies: unknown[] = [];
+    const client = createOpenAI("test-key", {
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return Response.json(response, {
+          status: httpStatus,
+          headers: { "retry-after-ms": "1" },
+        });
+      },
+    });
+    const log = createCaptureLogger();
+    return { bodies, log, generator: createGenerator(client, "test-model", log.logger) };
+  }
+
+  const logged = expect.objectContaining({
+    msg: "generation call",
+    purpose: "answer",
+    model: "test-model",
+    durationMs: expect.any(Number),
+    inputTokens: 3030,
+    outputTokens: 107,
+    reasoningTokens: 18,
+  });
+
+  it("asks for a strict, unstored answer, without tools", async () => {
+    const { generator, bodies } = setupGenerator(answer(JSON.stringify(grounded)));
+    await expect(generator.generate(args)).resolves.toEqual(grounded);
+
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatchObject({
+      model: "test-model",
+      store: false,
+      max_output_tokens: 8000,
+      instructions: "Answer from the sources.",
+      input: "SECRET INPUT",
+      text: {
+        format: {
+          type: "json_schema",
+          strict: true,
+          schema: { required: ["status", "claims"], additionalProperties: false },
+        },
+      },
+    });
+    expect(bodies[0]).not.toHaveProperty("tools");
+  });
+
+  it("logs token counts, never content", async () => {
+    const { generator, log } = setupGenerator(answer(JSON.stringify(grounded)));
+    await generator.generate(args);
+    expect(log.entries()).toEqual([logged]);
+    expect(log.text()).not.toContain("SECRET");
+  });
+
+  it.each([
+    ["a refusal", message({ type: "refusal", refusal: "SECRET REFUSAL" })],
+    [
+      "an answer cut short",
+      {
+        ...answer(JSON.stringify(grounded)),
+        status: "incomplete",
+        incomplete_details: { reason: "max_output_tokens" },
+      },
+    ],
+    ["prose instead of JSON", answer("SECRET PROSE")],
+    ["JSON of another shape", answer('{"status":"SECRET"}')],
+  ])("gives null for %s, and still logs its tokens", async (_name, response) => {
+    const { generator, log } = setupGenerator(response);
+    await expect(generator.generate(args)).resolves.toBeNull();
+    expect(log.entries()).toEqual([logged]);
+    expect(log.text()).not.toContain("SECRET");
+  });
+
+  it("fails retryably when the provider does", async () => {
+    const { generator, log } = setupGenerator({ error: { message: "SECRET" } }, 500);
+    const error: unknown = await generator.generate(args).catch((err: unknown) => err);
+    expect(error).toMatchObject({ name: "RetryableError", code: "AI_UNAVAILABLE" });
+    expect((error as Error).stack).not.toContain("SECRET");
+    expect(log.text()).not.toContain("SECRET");
+
+    const failed = setupGenerator({ ...answer(""), status: "failed" });
+    await expect(failed.generator.generate(args)).rejects.toMatchObject({ code: "AI_UNAVAILABLE" });
+  });
+
+  it("stops the request when the caller gives up, without calling that a failure", async () => {
+    const controller = new AbortController();
+    let aborted = false;
+    const client = createOpenAI("test-key", {
+      fetch: (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+          controller.abort();
+        }),
+    });
+    const log = createCaptureLogger();
+    const generator = createGenerator(client, "test-model", log.logger);
+    await expect(generator.generate({ ...args, signal: controller.signal })).rejects.toBeInstanceOf(
+      Error,
+    );
+    expect(aborted).toBe(true);
+    expect(log.entries()).toEqual([]);
   });
 });

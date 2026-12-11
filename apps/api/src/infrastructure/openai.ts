@@ -13,6 +13,9 @@ const TRANSIENT_4XX = new Set([408, 409, 429]);
 
 const KEY_CHECK_TIMEOUT_MS = 10_000;
 const EMBEDDING_TIMEOUT_MS = 60_000;
+const GENERATION_TIMEOUT_MS = 60_000;
+/** Includes reasoning. Reaching this counts as no answer. */
+const MAX_GENERATION_TOKENS = 8000;
 export const EMBEDDING_DIMENSIONS = 1536;
 /** Stays under the API's 300,000 tokens per request even if every input is of the maximum length. */
 const EMBEDDING_BATCH = 32;
@@ -75,6 +78,8 @@ async function callProvider<T>(logger: Logger, model: string, call: () => Promis
   try {
     return await call();
   } catch (err) {
+    // The caller's own doing, so nothing failed.
+    if (err instanceof OpenAI.APIUserAbortError) throw err;
     const { status, code, requestID } =
       err instanceof OpenAI.APIError ? err : { status: undefined, code: undefined, requestID: "" };
     logger.warn({ model, status, code, requestID }, "provider call failed");
@@ -197,6 +202,63 @@ export function createEmbedder(client: OpenAI, model: string, logger: Logger): E
         embeddings.push(...(await embedBatch(texts.slice(i, i + EMBEDDING_BATCH))));
       }
       return embeddings;
+    },
+  };
+}
+
+export interface GenerationProvider {
+  /** Null when the model refused, was cut short or returned something unreadable. */
+  generate<T>(args: {
+    purpose: "rewrite" | "answer";
+    instructions: string;
+    /** Holds untrusted text, so it is kept apart from the instructions. */
+    input: string;
+    schema: z.ZodType<T>;
+    signal?: AbortSignal;
+  }): Promise<T | null>;
+}
+
+export function createGenerator(client: OpenAI, model: string, logger: Logger): GenerationProvider {
+  return {
+    async generate({ purpose, instructions, input, schema, signal }) {
+      const startedAt = performance.now();
+      const response = await callProvider(logger, model, () =>
+        client.responses.create(
+          {
+            model,
+            store: false,
+            max_output_tokens: MAX_GENERATION_TOKENS,
+            instructions,
+            text: { format: zodTextFormat(schema, purpose) },
+            input,
+          },
+          { timeout: GENERATION_TIMEOUT_MS, signal },
+        ),
+      );
+
+      // Before the checks below: a failed call is billed too. Counts only, never content.
+      logger.info(
+        {
+          model,
+          purpose,
+          durationMs: Math.round(performance.now() - startedAt),
+          inputTokens: response.usage?.input_tokens,
+          outputTokens: response.usage?.output_tokens,
+          reasoningTokens: response.usage?.output_tokens_details?.reasoning_tokens,
+        },
+        "generation call",
+      );
+
+      if (response.status === "incomplete") return null;
+      if (response.status !== "completed") {
+        throw new RetryableError("AI_UNAVAILABLE", `generation call ended as ${response.status}`);
+      }
+      try {
+        // A refusal has no output text, so it fails to parse too.
+        return schema.parse(JSON.parse(response.output_text));
+      } catch {
+        return null;
+      }
     },
   };
 }
