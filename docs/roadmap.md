@@ -74,7 +74,7 @@ Build, behind the interfaces DocumentParser, EmbeddingProvider, FileStorage (fak
 3. Native parser with unpdf (text per page). Heuristic for pages needing vision (chars < 200 or table-like token pattern). Vision parser: split that page with pdf-lib, send to VISION_MODEL as a PDF file input, prompt "Transcribe to Markdown. Tables as Markdown tables. Add nothing." Verify the model accepts PDF input; if not, tell me before working around it.
 4. Chunker (pure function, heavily unit-tested): headings and page boundaries, ~500 tokens, ~80 overlap for prose; tables never split mid-row, large tables split by rows with header repeated, rows serialised as "Header: value | Header: value"; content vs embedding_text (breadcrumb prefix) kept separate; contains_table and extraction_method set.
 5. Embeddings in batches; one transaction deletes existing chunks for the version then inserts all (idempotent retry); then one transaction calls activate_document_version and enqueues delete-storage-objects for the returned path on the same connection.
-6. Failure handling exactly as section 5 step 4, including no_data_found as terminal.
+6. Failure handling exactly as section 5 step 5, including no_data_found as terminal.
 7. Status updates on the version (parsing, embedding) so the UI can poll.
 
 Use a real small PDF fixture with a table in tests/fixtures. Show real output, propose commits, wait.

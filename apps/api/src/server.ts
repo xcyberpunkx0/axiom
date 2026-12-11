@@ -2,6 +2,7 @@ import { createApp } from "./app";
 import { EnvError, loadEnv, type Env } from "./config/env";
 import { createPool } from "./infrastructure/db";
 import { createBoss } from "./infrastructure/queue";
+import { createUploadDocument, uploadDeps } from "./services/document-service";
 import { createLogger } from "./shared/logger";
 
 let env: Env;
@@ -24,7 +25,8 @@ try {
   process.exit(1);
 }
 
-const server = createApp({ env, logger }).listen(env.PORT, () => {
+const uploadDocument = createUploadDocument(uploadDeps({ env, pool, boss, logger }));
+const server = createApp({ env, logger, uploadDocument }).listen(env.PORT, () => {
   logger.info({ port: env.PORT }, "api listening");
 });
 

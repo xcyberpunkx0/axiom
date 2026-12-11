@@ -59,15 +59,16 @@ Source of truth: `supabase/migrations/20261210120000_init.sql`. Verified by `sup
 
 `POST /api/v1/documents` (multipart) →
 
-1. Validate: size ≤ 20 MB, `%PDF-` magic bytes, not encrypted, user has < 20 documents. Compute SHA-256; if it matches the user's current active version of a document with the same title, return that document (no-op).
-2. Insert `documents` (status `processing`) and `document_versions` (status `queued`), upload the file to `documents/{userId}/{documentId}/{versionId}.pdf`, enqueue `ingest-version`, return **202** with the document.
-3. Worker `ingest-version`:
+1. Validate: size ≤ 20 MB, `%PDF-` magic bytes, not encrypted, ≤ 300 pages, user has < 20 documents. Compute SHA-256; if it matches a version of the user's document with the same title that is active or still processing, return that document (no-op, 200).
+2. Upload the file to `documents/{userId}/{documentId}/{versionId}.pdf`, with no database connection held.
+3. One short transaction, under a per-user advisory lock: re-check the duplicate and the document limit, insert `documents` (status `processing`) and `document_versions` (status `queued`), enqueue `ingest-version`. Return **202** with the document. If the transaction fails, or the re-check finds a duplicate or a full account, delete the uploaded file (best effort).
+4. Worker `ingest-version`:
    1. `parsing`: `unpdf` text per page. Page needs vision if `chars < 200` or the numeric/short-token ratio suggests a table. Split those pages with `pdf-lib`, send each to the generation model as a PDF file: "Transcribe to Markdown. Tables as Markdown tables. Add nothing." Mark resulting chunks `extraction_method = 'vision'`. Max page count 300.
    2. Chunk: split on headings and page boundaries, ~500 tokens, ~80 overlap for prose. Tables kept whole up to ~1,000 tokens, otherwise split by rows with the header repeated; rows serialised as `Header: value | …`. Build `embedding_text = "Document: {title} > {section path} > Page {n}\n" + content`.
    3. `embedding`: batch embed `embedding_text`. In one transaction: delete existing chunks for this version (idempotent retry), insert all chunks.
    4. One transaction: `select activate_document_version($versionId)` → previous storage path; enqueue `delete-storage-objects` for it on the same connection (verify the pg-boss option for sending inside an external transaction against the installed version). Commit.
    5. Enqueue `summarize-version` (non-blocking): structured output `{ summary, suggestedQuestions[3] }` from the first chunks and table chunks. Failure leaves the document usable.
-4. Failures: mark version `failed` with `error_code`; document → `failed` (first version) or `update_failed` (replacement). pg-boss retries transient errors (OpenAI 429/5xx) with backoff, 3 attempts. `no_data_found` = document deleted mid-run = terminal.
+5. Failures: mark version `failed` with `error_code`; document → `failed` (first version) or `update_failed` (replacement). pg-boss retries transient errors (OpenAI 429/5xx) with backoff, 3 attempts. `no_data_found` = document deleted mid-run = terminal.
 
 Replacement: `POST /api/v1/documents/:id/versions` sets document `updating`, inserts version N+1, same pipeline. Restore after `update_failed`: delete the failed version, set document back to `ready` (previous version is still active).
 
@@ -171,7 +172,7 @@ Word/Excel/PowerPoint (PDF covers the brief; MarkItDown sidecar behind `Document
 4. Relevance floor trades false refusals against wrong answers; tuned on a small eval set.
 5. Large PDFs (300 pages) cost and latency; capped by limits.
 6. Prompt injection can still bias wording within verified quotes; no tools limits the blast radius.
-7. Storage cleanup is eventually consistent (retrying job); an orphan sweeper is a v2 item.
+7. Storage cleanup is eventually consistent (retrying job). Uploads are stored before their database rows, so a crash between the two leaves an orphan file: private and unreachable through the app, but still stored. If the connection drops during the commit itself, the cleanup can instead remove the file of a document that was saved; its ingestion then fails and the user uploads again. A sweeper for orphan files is a v2 item.
 
 ## 12. Build order (target: submit by Saturday afternoon)
 

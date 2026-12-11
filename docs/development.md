@@ -24,6 +24,14 @@ Each process opens at most `DB_POOL_MAX` connections. Unset, the API uses 3 (it 
 the worker 4, so one full copy of the app uses up to 7. Setting it in `apps/api/.env` applies to
 both processes.
 
+## Memory
+
+The API needs a Railway service with **at least 1 GB of memory**. Checking a PDF means parsing it,
+and a hostile 19 MB file (as many tiny objects as fit) took the process to about 720 MB. The API
+therefore checks at most two PDFs at a time (`infrastructure/pdf.ts`); two such files at once peaked
+at about 820 MB and four at about 1,280 MB (measured on Windows, Node 24). Don't raise that limit
+without more memory.
+
 ## `pnpm db:test`
 
 `scripts/db-test.sh` is a Bash script, so on Windows run it from **Git Bash or WSL**. It needs

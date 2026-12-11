@@ -1,0 +1,190 @@
+import { DocumentStatus, VersionStatus, type DocumentDto, type VersionDto } from "@axiom/contracts";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import type { Transaction } from "../infrastructure/db";
+
+const VersionRow = z.object({
+  id: z.uuid(),
+  version_number: z.number(),
+  status: VersionStatus,
+  is_active: z.boolean(),
+  page_count: z.number().nullable(),
+  error_code: z.string().nullable(),
+  summary: z.string().nullable(),
+  suggested_questions: z.array(z.string()).nullable(),
+  created_at: z.string(),
+});
+type VersionRow = z.infer<typeof VersionRow>;
+
+const DocumentRow = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  status: DocumentStatus,
+  created_at: z.string(),
+  updated_at: z.string(),
+  document_versions: z.array(VersionRow),
+});
+type DocumentRow = z.infer<typeof DocumentRow>;
+
+const DOCUMENT_COLUMNS = `id, title, status, created_at, updated_at,
+  document_versions (id, version_number, status, is_active, page_count, error_code, summary,
+    suggested_questions, created_at)`;
+
+function toVersionDto(row: VersionRow): VersionDto {
+  return {
+    id: row.id,
+    versionNumber: row.version_number,
+    status: row.status,
+    pageCount: row.page_count,
+    errorCode: row.error_code,
+    summary: row.summary,
+    suggestedQuestions: row.suggested_questions,
+    createdAt: row.created_at,
+  };
+}
+
+function toDocumentDto(row: DocumentRow): DocumentDto {
+  const newest = row.document_versions.toSorted((a, b) => b.version_number - a.version_number)[0];
+  const active = row.document_versions.find((version) => version.is_active);
+  return {
+    id: row.id,
+    title: row.title,
+    status: row.status,
+    activeVersion: active ? toVersionDto(active) : null,
+    pendingVersion: newest && !newest.is_active ? toVersionDto(newest) : null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// Reads take the user-scoped client: RLS limits them to the caller's rows, and
+// the explicit user_id filter keeps them correct even if a policy changes.
+// Errors carry the code only: PostgREST messages can echo query details.
+
+export async function listDocuments(db: SupabaseClient, userId: string): Promise<DocumentDto[]> {
+  const { data, error } = await db
+    .from("documents")
+    .select(DOCUMENT_COLUMNS)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`documents list failed (${error.code})`);
+  return z.array(DocumentRow).parse(data).map(toDocumentDto);
+}
+
+/** Null when the document does not exist or belongs to someone else. */
+export async function findDocument(
+  db: SupabaseClient,
+  userId: string,
+  documentId: string,
+): Promise<DocumentDto | null> {
+  const { data, error } = await db
+    .from("documents")
+    .select(DOCUMENT_COLUMNS)
+    .eq("user_id", userId)
+    .eq("id", documentId)
+    .maybeSingle();
+  if (error) throw new Error(`documents read failed (${error.code})`);
+  return data ? toDocumentDto(DocumentRow.parse(data)) : null;
+}
+
+/** The same file under the same title, for the same user. */
+export interface UploadIdentity {
+  userId: string;
+  title: string;
+  sha256: string;
+}
+
+const DuplicateRows = z.array(z.object({ document_id: z.uuid() }));
+
+/**
+ * The id of the user's document that already is this upload, or will be once
+ * it finishes processing. A failed version does not count: uploading again is
+ * how the user recovers from it.
+ */
+export async function findDuplicate(
+  db: SupabaseClient,
+  { userId, title, sha256 }: UploadIdentity,
+): Promise<string | null> {
+  const { data, error } = await db
+    .from("document_versions")
+    .select("document_id, documents!inner(title)")
+    .eq("user_id", userId)
+    .eq("file_sha256", sha256)
+    .neq("status", "failed")
+    .eq("documents.title", title)
+    .limit(1);
+  if (error) throw new Error(`duplicate check failed (${error.code})`);
+  return DuplicateRows.parse(data)[0]?.document_id ?? null;
+}
+
+export async function countDocuments(db: SupabaseClient, userId: string): Promise<number> {
+  const { count, error } = await db
+    .from("documents")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  if (error || count === null) throw new Error(`documents count failed (${error?.code})`);
+  return count;
+}
+
+/**
+ * The authoritative version of the two checks above. It first waits for any
+ * other upload of this user to commit, and holds the lock until this
+ * transaction ends, so parallel uploads cannot all see room for one more or
+ * all miss each other as duplicates.
+ */
+export async function lockUploads(
+  tx: Transaction,
+  { userId, title, sha256 }: UploadIdentity,
+): Promise<{ count: number; duplicateId: string | null }> {
+  await tx.query("select pg_advisory_xact_lock(hashtextextended('upload:' || $1, 0))", [userId]);
+  const counted = await tx.query(
+    "select count(*)::int as count from public.documents where user_id = $1",
+    [userId],
+  );
+  const duplicates = await tx.query(
+    `select v.document_id
+       from public.document_versions v
+       join public.documents d on d.id = v.document_id
+      where v.user_id = $1 and d.title = $2 and v.file_sha256 = $3 and v.status <> 'failed'
+      limit 1`,
+    [userId, title, sha256],
+  );
+  return {
+    count: z.object({ count: z.number() }).parse(counted.rows[0]).count,
+    duplicateId: DuplicateRows.parse(duplicates.rows)[0]?.document_id ?? null,
+  };
+}
+
+export interface NewDocument {
+  documentId: string;
+  versionId: string;
+  userId: string;
+  title: string;
+  storagePath: string;
+  sha256: string;
+  sizeBytes: number;
+  pageCount: number;
+}
+
+/** Inserts the document and its first version. */
+export async function insertDocument(tx: Transaction, doc: NewDocument): Promise<void> {
+  await tx.query("insert into public.documents (id, user_id, title) values ($1, $2, $3)", [
+    doc.documentId,
+    doc.userId,
+    doc.title,
+  ]);
+  await tx.query(
+    `insert into public.document_versions
+       (id, document_id, user_id, version_number, storage_path, file_sha256, file_size_bytes, page_count)
+     values ($1, $2, $3, 1, $4, $5, $6, $7)`,
+    [
+      doc.versionId,
+      doc.documentId,
+      doc.userId,
+      doc.storagePath,
+      doc.sha256,
+      doc.sizeBytes,
+      doc.pageCount,
+    ],
+  );
+}

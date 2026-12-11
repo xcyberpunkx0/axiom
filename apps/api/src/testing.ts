@@ -1,4 +1,5 @@
 // Test-only helpers. Not imported by server.ts, so never bundled.
+import { PDFDocument } from "pdf-lib";
 import { createLogger } from "./shared/logger";
 
 export const validEnvSource = {
@@ -14,6 +15,17 @@ export const validEnvSource = {
   VISION_MODEL: "test-vision-model",
   RELEVANCE_FLOOR: "0.3",
 };
+
+/** For apps whose test never uploads. */
+export const noUpload = () => Promise.reject(new Error("unexpected upload"));
+
+/** A valid PDF. Different titles give different bytes. */
+export async function createPdf(pages = 1, title = "Test"): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  doc.setTitle(title);
+  for (let i = 0; i < pages; i++) doc.addPage();
+  return Buffer.from(await doc.save());
+}
 
 /** A logger that writes JSON lines into memory so tests can inspect them. */
 export function createCaptureLogger() {

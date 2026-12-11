@@ -41,3 +41,7 @@ export const DocumentDto = z.object({
   updatedAt: z.iso.datetime({ offset: true }),
 });
 export type DocumentDto = z.infer<typeof DocumentDto>;
+
+/** Newest first. */
+export const DocumentListResponse = z.object({ documents: z.array(DocumentDto) });
+export type DocumentListResponse = z.infer<typeof DocumentListResponse>;

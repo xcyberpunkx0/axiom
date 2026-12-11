@@ -1,0 +1,120 @@
+import { ErrorEnvelope } from "@axiom/contracts";
+import request from "supertest";
+import { describe, expect, it, vi } from "vitest";
+import { createApp } from "../app";
+import { loadEnv } from "../config/env";
+import type { UploadDocument } from "../services/document-service";
+import { AppError } from "../shared/errors";
+import { createCaptureLogger, validEnvSource } from "../testing";
+
+// Reading documents back needs RLS, so the 200 and 202 responses are covered
+// in integration/documents.integration.ts.
+
+const USER = "00000000-0000-4000-8000-00000000000a";
+const MEGABYTE = 1024 * 1024;
+
+function setup() {
+  const capture = createCaptureLogger();
+  const uploadDocument = vi.fn<UploadDocument>(async () => {
+    throw AppError.unsupportedFile("This file is not a PDF.");
+  });
+  const app = createApp({
+    env: loadEnv({ ...validEnvSource, MAX_FILE_SIZE_MB: "1" }),
+    logger: capture.logger,
+    uploadDocument,
+    verifyToken: async (token) => (token === "token" ? USER : null),
+  });
+  const post = () => request(app).post("/api/v1/documents").set("Authorization", "Bearer token");
+  return { app, post, uploadDocument, ...capture };
+}
+
+function expectEnvelope(res: request.Response, status: number, code: string) {
+  expect(res.status).toBe(status);
+  expect(ErrorEnvelope.parse(res.body).error.code).toBe(code);
+}
+
+describe("POST /api/v1/documents", () => {
+  it("passes the file, its UTF-8 name and the verified user to the service", async () => {
+    const { post, uploadDocument } = setup();
+    const file = Buffer.alloc(MEGABYTE, "x"); // exactly the limit is allowed
+    const res = await post().attach("file", file, "Résumé 履歴.pdf");
+
+    expectEnvelope(res, 415, "UNSUPPORTED_FILE");
+    expect(res.body.error.message).toBe("This file is not a PDF.");
+    expect(uploadDocument).toHaveBeenCalledOnce();
+    const input = uploadDocument.mock.calls[0]?.[0];
+    expect(input).toMatchObject({ userId: USER, filename: "Résumé 履歴.pdf" });
+    expect(input?.file.equals(file)).toBe(true);
+  });
+
+  it("rejects a file one byte over the limit with 413", async () => {
+    const { post, uploadDocument } = setup();
+    const res = await post().attach("file", Buffer.alloc(MEGABYTE + 1), "big.pdf");
+    expectEnvelope(res, 413, "PAYLOAD_TOO_LARGE");
+    expect(uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, (req: request.Test) => request.Test]>([
+    ["no body", (req) => req],
+    ["a JSON body", (req) => req.send({ file: "x" })],
+    ["the wrong field name", (req) => req.attach("document", Buffer.from("x"), "a.pdf")],
+    ["a text field called file", (req) => req.field("file", "%PDF-")],
+    [
+      "two files",
+      (req) =>
+        req.attach("file", Buffer.from("x"), "a.pdf").attach("file", Buffer.from("x"), "b.pdf"),
+    ],
+    [
+      "a multipart body with no boundary",
+      (req) => req.set("Content-Type", "multipart/form-data").send("x"),
+    ],
+    [
+      "a cut-off multipart body",
+      (req) =>
+        req
+          .set("Content-Type", "multipart/form-data; boundary=b")
+          .send('--b\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\n\r\nx'),
+    ],
+  ])("rejects %s with 400", async (_name, build) => {
+    const { post, uploadDocument } = setup();
+    expectEnvelope(await build(post()), 400, "BAD_REQUEST");
+    expect(uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("limits uploads per minute", async () => {
+    const { post } = setup();
+    for (let i = 0; i < 10; i++) expect((await post()).status).toBe(400);
+    expectEnvelope(await post(), 429, "RATE_LIMITED");
+  });
+
+  it("never logs the file name or contents", async () => {
+    const { post, text } = setup();
+    await post().attach("file", Buffer.from("secret-contents"), "secret-name.pdf");
+    expect(text()).toContain("request completed");
+    expect(text()).not.toMatch(/secret-(name|contents)/);
+  });
+});
+
+describe("authentication", () => {
+  it("rejects a signed-out upload before reading the body", async () => {
+    const { app, uploadDocument } = setup();
+    const res = await request(app)
+      .post("/api/v1/documents")
+      .attach("file", Buffer.from("x"), "a.pdf");
+    expectEnvelope(res, 401, "UNAUTHENTICATED");
+    expect(uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api/v1/documents", `/api/v1/documents/${USER}`])("GET %s needs a token", async (p) => {
+    expectEnvelope(await request(setup().app).get(p), 401, "UNAUTHENTICATED");
+  });
+});
+
+describe("GET /api/v1/documents/:id", () => {
+  it("returns 404 for an id that is not a UUID", async () => {
+    const res = await request(setup().app)
+      .get("/api/v1/documents/1%27%20or%201=1")
+      .set("Authorization", "Bearer token");
+    expectEnvelope(res, 404, "NOT_FOUND");
+  });
+});

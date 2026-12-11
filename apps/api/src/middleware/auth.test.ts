@@ -8,7 +8,7 @@ import { loadEnv } from "../config/env";
 import { createSupabaseTokenVerifier, type TokenVerifier } from "../infrastructure/supabase";
 import { AppError } from "../shared/errors";
 import { serializers } from "../shared/logger";
-import { createCaptureLogger, validEnvSource } from "../testing";
+import { createCaptureLogger, noUpload, validEnvSource } from "../testing";
 import { errorHandler } from "./error-handler";
 import { getAuth, requireAuth } from "./auth";
 import { createChatRateLimit, createUploadRateLimit } from "./rate-limit";
@@ -28,7 +28,12 @@ function expectEnvelope(res: request.Response, status: number, code: string) {
 describe("requireAuth on GET /api/v1/workspace/revision", () => {
   const setup = (verifyToken: TokenVerifier = fakeVerify) => {
     const capture = createCaptureLogger();
-    const app = createApp({ env: loadEnv(validEnvSource), logger: capture.logger, verifyToken });
+    const app = createApp({
+      env: loadEnv(validEnvSource),
+      logger: capture.logger,
+      uploadDocument: noUpload,
+      verifyToken,
+    });
     return { app, ...capture };
   };
   const revision = (app: express.Express) => request(app).get("/api/v1/workspace/revision");

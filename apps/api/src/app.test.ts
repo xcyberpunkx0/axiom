@@ -8,13 +8,17 @@ import { loadEnv } from "./config/env";
 import { errorHandler } from "./middleware/error-handler";
 import { genReqId } from "./middleware/request-id";
 import { serializers } from "./shared/logger";
-import { createCaptureLogger, validEnvSource } from "./testing";
+import { createCaptureLogger, noUpload, validEnvSource } from "./testing";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function setup() {
   const capture = createCaptureLogger();
-  const app = createApp({ env: loadEnv(validEnvSource), logger: capture.logger });
+  const app = createApp({
+    env: loadEnv(validEnvSource),
+    logger: capture.logger,
+    uploadDocument: noUpload,
+  });
   return { app, ...capture };
 }
 

@@ -21,6 +21,8 @@
     "express": "5.3.0",
     "express-rate-limit": "8.7.5",
     "helmet": "9.0.0",
+    "multer": "2.5.0",
+    "pdf-lib": "1.17.1",
     "pg": "8.23.1",
     "pg-boss": "12.41.0",
     "pino": "10.4.0",
@@ -30,6 +32,7 @@
   "devDependencies": {
     "@types/cors": "2.8.19",
     "@types/express": "5.0.6",
+    "@types/multer": "2.3.0",
     "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
     "supertest": "7.3.2",
