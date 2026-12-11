@@ -20,6 +20,7 @@ describe("loadEnv", () => {
     expect(env.MAX_FILE_SIZE_MB).toBe(20);
     expect(env.MAX_DOCUMENT_PAGES).toBe(300);
     expect(env.MAX_DOCUMENTS_PER_USER).toBe(20);
+    expect(env.DB_POOL_MAX).toBeUndefined();
   });
 
   it("names every missing variable", () => {
@@ -58,6 +59,11 @@ describe("loadEnv", () => {
     const message = loadError({ ...validEnvSource, SUPABASE_SERVICE_ROLE_KEY: value });
     expect(message).toMatch(/SUPABASE_SERVICE_ROLE_KEY: Looks like a URL/);
     expect(message).not.toContain("KEY-SECRET");
+  });
+
+  it("parses DB_POOL_MAX and rejects a pool with no connections", () => {
+    expect(loadEnv({ ...validEnvSource, DB_POOL_MAX: "2" }).DB_POOL_MAX).toBe(2);
+    expect(loadError({ ...validEnvSource, DB_POOL_MAX: "0" })).toContain("DB_POOL_MAX");
   });
 
   it("rejects an out-of-range RELEVANCE_FLOOR", () => {

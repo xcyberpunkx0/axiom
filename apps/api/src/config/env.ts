@@ -32,6 +32,8 @@ const EnvSchema = z.object({
     message: "Looks like a URL; expected the service-role (sb_secret_...) key",
   }),
   DATABASE_URL: DatabaseUrl,
+  // Unset, each process uses its own default (server.ts, worker.ts).
+  DB_POOL_MAX: z.coerce.number().int().min(1).optional(),
 
   OPENAI_API_KEY: nonEmpty,
   EMBEDDING_MODEL: nonEmpty,

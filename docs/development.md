@@ -14,6 +14,16 @@ For a local build without a configured `.env.local`, pass placeholders (PowerShe
 $env:NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:54321"; $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="x"; $env:NEXT_PUBLIC_API_URL="http://localhost:4000"; pnpm build
 ```
 
+## Database connections
+
+Local development and production share **one Supabase project**, so they also share its session
+pooler, which allows about 15 connections. Don't run local dev and the deployed app at full load at
+the same time.
+
+Each process opens at most `DB_POOL_MAX` connections. Unset, the API uses 3 (it only adds jobs) and
+the worker 4, so one full copy of the app uses up to 7. Setting it in `apps/api/.env` applies to
+both processes.
+
 ## `pnpm db:test`
 
 `scripts/db-test.sh` is a Bash script, so on Windows run it from **Git Bash or WSL**. It needs

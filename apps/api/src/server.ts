@@ -1,5 +1,7 @@
 import { createApp } from "./app";
 import { EnvError, loadEnv, type Env } from "./config/env";
+import { createPool } from "./infrastructure/db";
+import { createBoss } from "./infrastructure/queue";
 import { createLogger } from "./shared/logger";
 
 let env: Env;
@@ -12,13 +14,27 @@ try {
 }
 
 const logger = createLogger(env.LOG_LEVEL);
+const pool = createPool(env.DATABASE_URL, env.DB_POOL_MAX ?? 3, logger);
+const boss = createBoss(pool, logger, "sender");
+try {
+  // On a fresh database the first attempts fail until the worker has installed the queue schema.
+  await boss.start({ attempts: 5 });
+} catch (err) {
+  logger.fatal({ err }, "api failed to start");
+  process.exit(1);
+}
+
 const server = createApp({ env, logger }).listen(env.PORT, () => {
   logger.info({ port: env.PORT }, "api listening");
 });
 
 function shutdown(signal: NodeJS.Signals) {
   logger.info({ signal }, "shutting down");
-  server.close((err) => process.exit(err ? 1 : 0));
+  server.close(async (err) => {
+    await boss.stop();
+    await pool.end();
+    process.exit(err ? 1 : 0);
+  });
   // Keep-alive connections can hold close() open; don't hang forever.
   setTimeout(() => process.exit(1), 10_000).unref();
 }
