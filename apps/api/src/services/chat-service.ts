@@ -70,6 +70,9 @@ const MAX_ATTEMPTS = 2;
 
 const RewrittenQuestion = z.strictObject({ question: z.string() });
 
+// ponytail: digits only. Facts carried over in words are left to REWRITE_INSTRUCTIONS.
+const numbersIn = (text: string) => text.match(/\p{Nd}+/gu) ?? [];
+
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** '"A.pdf" is still being updated, so it wasn't checked.' Empty when every document is ready. */
@@ -135,7 +138,12 @@ export function createChat(deps: ChatDeps): AnswerQuestion {
       signal,
     });
     const question = ChatRequest.shape.question.safeParse(rewritten?.question);
-    return question.success ? question.data : request.question;
+    if (!question.success) return request.question;
+    // The rewrite reaches the answering model, so it must not carry what an earlier answer said.
+    const asked = new Set(
+      [request, ...request.history].flatMap((turn) => numbersIn(turn.question)),
+    );
+    return numbersIn(question.data).every((n) => asked.has(n)) ? question.data : request.question;
   }
 
   /** One attempt: a verified answer, what was wrong with it, or the model's own abstention. */

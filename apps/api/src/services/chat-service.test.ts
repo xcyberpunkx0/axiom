@@ -378,11 +378,22 @@ describe("a follow-up", () => {
     ["unusable", null],
     ["empty", { question: "  " }],
     ["far too long", { question: "x".repeat(2001) }],
+    ["carrying a number from an earlier answer", { question: "Do managers get 99 days?" }],
   ])("falls back to the question as asked when the rewrite is %s", async (_name, rewritten) => {
     const { ask, embedder, inputs } = setup({ rewritten });
     await ask({ question, history });
     expect(embedder.embed).toHaveBeenCalledWith([question]);
     expect(inputs.answer[0]).not.toContain("context spelled out");
+  });
+
+  it("keeps the numbers the user wrote", async () => {
+    const rewritten = { question: "Do managers get 30 days of leave in 2026?" };
+    const { ask, embedder } = setup({ rewritten });
+    await ask({
+      question: "Do managers get 30 days?",
+      history: [{ question: "How much leave in 2026?", answer: "You get 99 days." }],
+    });
+    expect(embedder.embed).toHaveBeenCalledWith([rewritten.question]);
   });
 
   it("is not rewritten when there is no history", async () => {

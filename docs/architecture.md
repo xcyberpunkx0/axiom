@@ -95,7 +95,7 @@ Replacement: `POST /api/v1/documents/:id/versions` sets document `updating`, ins
 
 The first `event: status` opens the stream. A request that fails before that (400, 401, 404 for a document that is not the user's, 429) gets an ordinary JSON error; a failure after it is one `event: error` holding the same envelope. If the browser disconnects, the model call is cancelled.
 
-1. Read the document list and the workspace revision, before anything that could take time. `event: status` stage `understanding`. If history is present, rewrite to a standalone question.
+1. Read the document list and the workspace revision, before anything that could take time. `event: status` stage `understanding`. If history is present, rewrite to a standalone question. A rewrite containing a number the user never wrote is discarded, and the question is used as asked.
 2. `event: status` stage `searching`. Embed the standalone question. Call `hybrid_search(text, embedding, 8, documentIds)` with the user's JWT.
 3. Relevance gate: if `max(vector_similarity) < RELEVANCE_FLOOR` and no row has `keyword_score`, return `insufficient_evidence` without calling the model. If nothing is found and any in-scope document is not `ready`, the message names it and the reason is `documents_unavailable` rather than `no_relevant_sources`.
 4. `event: status` stage `generating`. Build the prompt: system rules + sources as `<source id="S1" document="…" page="12">content</source>` (content only, no breadcrumb) + the original question and, for a follow-up, its standalone version. History itself never reaches this call.
