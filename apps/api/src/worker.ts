@@ -2,7 +2,9 @@ import { EnvError, loadEnv, type Env } from "./config/env";
 import { createPool } from "./infrastructure/db";
 import { createOpenAI, isKeyAccepted } from "./infrastructure/openai";
 import { createBoss, createQueues, INGEST_CONCURRENCY, QUEUES } from "./infrastructure/queue";
+import { createFileStorage } from "./repositories/file-storage";
 import { createIngestion, ingestionDeps } from "./services/ingestion-service";
+import { createStorageCleanup } from "./services/storage-cleanup";
 import { createLogger } from "./shared/logger";
 
 let env: Env;
@@ -50,6 +52,8 @@ async function start() {
   await boss.work(QUEUES.ingestVersionFailed, { includeMetadata: true }, async ([job]) =>
     ingestion.giveUp(job?.data, job?.sourceOutput),
   );
+  const cleanUp = createStorageCleanup({ storage: createFileStorage(env), logger });
+  await boss.work(QUEUES.deleteStorageObjects, async ([job]) => cleanUp(job?.data));
   logger.info("worker ready");
 }
 
