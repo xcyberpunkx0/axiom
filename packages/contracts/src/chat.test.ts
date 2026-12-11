@@ -166,6 +166,16 @@ describe("ChatAnswer", () => {
     expect(ChatAnswer.safeParse({ ...abstained, workspaceRevision: 3 }).success).toBe(true);
   });
 
+  it("can name the documents an answer did not check", () => {
+    const withDocument = (status: string) => ({
+      ...answered,
+      workspaceRevision: 1,
+      unavailableDocuments: [{ id: citation.documentId, title: "Handbook.pdf", status }],
+    });
+    expect(ChatAnswer.parse(withDocument("updating"))).toEqual(withDocument("updating"));
+    expect(ChatAnswer.safeParse(withDocument("ready")).success).toBe(false);
+  });
+
   it("rejects an answered claim with no citations", () => {
     const answer = {
       ...answered,

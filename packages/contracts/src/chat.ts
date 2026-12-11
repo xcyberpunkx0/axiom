@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ExtractionMethod } from "./documents";
+import { DocumentStatus, ExtractionMethod } from "./documents";
 
 export const MAX_QUESTION_CHARS = 2000;
 export const MAX_HISTORY_TURNS = 3;
@@ -99,6 +99,14 @@ export type AbstainReason = z.infer<typeof AbstainReason>;
 
 const WorkspaceRevision = z.int().nonnegative();
 
+/** A document that was not searched because it was not ready. */
+export const UnavailableDocument = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  status: DocumentStatus.exclude(["ready"]),
+});
+export type UnavailableDocument = z.infer<typeof UnavailableDocument>;
+
 export const ChatAnswer = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("answered"),
@@ -112,6 +120,8 @@ export const ChatAnswer = z.discriminatedUnion("status", [
       .min(1),
     citations: z.array(Citation).min(1),
     workspaceRevision: WorkspaceRevision,
+    // Documents in scope that were not searched. The answer stands, but may be incomplete.
+    unavailableDocuments: z.array(UnavailableDocument).optional(),
   }),
   // A normal 200 outcome, not an error.
   z.object({
