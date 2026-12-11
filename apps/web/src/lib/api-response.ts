@@ -34,3 +34,10 @@ export async function parseApiResponse<S extends z.ZodType>(
   }
   throw new ApiError(res.status, "INTERNAL", `Request failed (${res.status})`, null);
 }
+
+/** The text to show for a failed call. API messages are written for users; other errors are not. */
+export function errorMessage(err: unknown): string {
+  return err instanceof ApiError
+    ? err.message
+    : "Couldn't reach Axiom. Check your connection and try again.";
+}
