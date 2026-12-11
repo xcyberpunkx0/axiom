@@ -4,18 +4,22 @@ Real, measured numbers only. Each block below is written by `pnpm eval` (`apps/a
 
 ## Tuning RELEVANCE_FLOOR
 
-Rule: take the highest floor in the sweep (0.20 to 0.60, step 0.05) that refuses no answerable case, then subtract 0.05 as a safety margin.
+**Current value: 0.40,** set by hand. It overrides the 0.55 that the tuning rule produced.
+
+Rule that was tried first: take the highest floor in the sweep (0.20 to 0.60, step 0.05) that refuses no answerable case, then subtract 0.05 as a safety margin.
 
 - **Before:** floor 0.30. 13/14 cases passed. The one failure was #2 (paraphrase): the gate let it through, and the model then abstained, because the prompt said "never guess" and nothing about questions worded differently from the source. That was a prompt defect, not a floor problem. It was fixed with one prompt line (see `docs/ai-usage.md`).
 - **After:** floor 0.55, with the prompt fix. 14/14 cases passed: hit@8 10/10, abstention 4/4, false refusals 0/10, no verification retries. Both changes went into this one run, so it does not show which change caused what. The floor alone cannot have fixed #2, because #2 had a keyword hit and passed the gate in both runs.
-- **Numbers:** in both runs no floor in the sweep refused an answerable case, so the highest safe floor is **0.60** and the chosen floor is **0.55**.
+- **What the rule gave:** in both runs no floor in the sweep refused an answerable case, so the highest safe floor was 0.60 (the top of the sweep) and the rule chose 0.55.
 
-Why 0.55 should be read with care:
+Why it was overridden to 0.40:
 
-- **0.60 is the top of the sweep, not a measured limit.** Every answerable case had a keyword hit, and a keyword hit always passes the gate, so in this set the floor never decided an answerable case.
-- **Paraphrases without a keyword match.** The lowest best similarity among answerable cases was 0.480 (#4, a table cell). Two answerable cases scored below 0.55: #4 at 0.480 and #5 at 0.519. Both got through only because of a keyword hit. The same question worded with no shared keyword would be refused at 0.55, and so would any real question that scores like them. #2 scored 0.556 and 0.557, just above the floor.
-- **What the floor actually decides here.** Only #9 and #14 had no keyword hit (0.174 and 0.217), so only they were refused by the floor. #8 and #13 passed the gate through keyword hits and were refused by the model.
-- **Small, reused case set.** There are 14 cases, and the same cases were used to tune the floor and to measure the result. If false refusals show up in use, lower the floor towards 0.45, which is just below the lowest answerable similarity measured here.
+- **The rule broke down on this data.** Every answerable case had a keyword hit, and a keyword hit always passes the gate, so the floor never decided an answerable case and "highest safe floor" was simply the top of the sweep.
+- **0.55 would refuse paraphrases.** The lowest vector similarity among answerable cases was 0.480 (#4, a table cell); #5 scored 0.519. A reviewer's paraphrase with no shared keyword that scores like that would be refused at 0.55 without the model ever being called. 0.40 sits below 0.480 with margin.
+- **Abstention does not depend on a high floor.** In run 1, at the lower floor of 0.30, the model still abstained on all 4 unanswerable cases. In run 2, #8 and #13 got past the gate through keyword hits and the model abstained on both. Quote verification remains the main guard against wrong answers.
+- **A false refusal costs more than one extra model call.**
+
+On these 14 cases, 0.40 and 0.55 make the same decisions. Both sweeps show 0 answerable and 2 should-abstain cases refused (#9 at 0.174 and #14 at 0.217) at both floors. No `pnpm eval` run was made at 0.40, so there is no block for it below. The case set is small, and the same cases were used to tune and to measure.
 
 <!-- eval floor=0.30 -->
 

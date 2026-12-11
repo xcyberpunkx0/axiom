@@ -72,3 +72,13 @@ user A's rows or call `activate_document_version`, and deletes both users afterw
 Email verification is disabled for the evaluation build because Supabase's built-in mailer only
 reaches team addresses; production would use custom SMTP and re-enable it. Signup signs the user in
 immediately. The minimum password length (8) is set in Supabase Auth and checked in the signup form.
+
+## Known flaky test (to investigate)
+
+A vitest worker process in `apps/api` sometimes crashes on Windows. The crash is in the process itself, not a failing assertion: the file being run is reported as an error and the run fails. No crash has come back on rerun:
+
+- **2026-12-11:** the worker exited with `0xC0000409` while running `documents.test.ts`. More than 20 reruns passed.
+- **2026-12-12, first:** during a full `pnpm test`, run straight after a `pnpm eval` run, one file errored from `ChildProcess._handle.onexit`. 22 of 23 files and 457 of 493 tests passed. The file and the exit code were not recorded. Four reruns passed (493/493).
+- **2026-12-12, second:** the error was `Worker exited unexpectedly with exit code 3221226505` (`0xC0000409`) while running `src/middleware/auth.test.ts`, during a docs-only change. 487 of 493 tests passed. Three reruns passed (493/493).
+
+The crash has hit different files each time, and `0xC0000409` is a native fail-fast of the Node process, so the cause is likely the forked worker or a native module rather than any one test. To investigate: run `pnpm --filter @axiom/api test -- --pool=threads` or with `--no-file-parallelism` and see whether the crash still happens, then check the Node and vitest versions against known issues. Keep the full output of any new crash.
