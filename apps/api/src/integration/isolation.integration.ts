@@ -10,7 +10,7 @@ import { createApp } from "../app";
 import { loadEnv } from "../config/env";
 import { createUserClient, NO_SESSION } from "../infrastructure/supabase";
 import { createServiceClient } from "../repositories/service-client";
-import { createCaptureLogger, noChat, noUpload } from "../testing";
+import { createCaptureLogger, noChat, noDocuments } from "../testing";
 
 process.loadEnvFile(new URL("../../.env", import.meta.url));
 const env = loadEnv(process.env);
@@ -199,7 +199,7 @@ describe("cross-user isolation (real Supabase)", () => {
     const app = createApp({
       env,
       logger: capture.logger,
-      uploadDocument: noUpload,
+      documents: noDocuments,
       answerQuestion: noChat,
     });
     const revision = () => request(app).get("/api/v1/workspace/revision");

@@ -1,5 +1,6 @@
 // Test-only helpers. Not imported by server.ts, so never bundled.
 import { PDFDocument } from "pdf-lib";
+import type { DocumentService } from "./services/document-service";
 import { createLogger } from "./shared/logger";
 
 export const validEnvSource = {
@@ -16,8 +17,9 @@ export const validEnvSource = {
   RELEVANCE_FLOOR: "0.3",
 };
 
-/** For apps whose test never uploads. */
-export const noUpload = () => Promise.reject(new Error("unexpected upload"));
+const unexpected = () => Promise.reject(new Error("unexpected document call"));
+/** For apps whose test never changes a document. */
+export const noDocuments: DocumentService = { upload: unexpected, replace: unexpected };
 
 /** For apps whose test never chats. */
 export const noChat = () => Promise.reject(new Error("unexpected question"));

@@ -13,7 +13,7 @@ import type { GenerationProvider } from "../infrastructure/openai";
 import { NO_SESSION } from "../infrastructure/supabase";
 import { createServiceClient } from "../repositories/service-client";
 import { chatDeps, createChat } from "../services/chat-service";
-import { createCaptureLogger, noUpload, parseSse } from "../testing";
+import { createCaptureLogger, noDocuments, parseSse } from "../testing";
 
 process.loadEnvFile(new URL("../../.env", import.meta.url));
 const env = loadEnv(process.env);
@@ -41,7 +41,7 @@ const generate = vi.fn<GenerationProvider["generate"]>(async ({ input, schema })
 const app = createApp({
   env,
   logger: capture.logger,
-  uploadDocument: noUpload,
+  documents: noDocuments,
   answerQuestion: createChat({
     ...chatDeps(env, capture.logger),
     embedder: { embed: async () => [EMBEDDING] },

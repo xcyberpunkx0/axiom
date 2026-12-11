@@ -1,5 +1,5 @@
 import type { DocumentDto, DocumentListResponse } from "@axiom/contracts";
-import { Router, type RequestHandler } from "express";
+import { Router, type Request, type RequestHandler, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
 import type { Env } from "../config/env";
@@ -7,7 +7,7 @@ import { createUserClient, type TokenVerifier } from "../infrastructure/supabase
 import { getAuth, requireAuth } from "../middleware/auth";
 import { createUploadRateLimit } from "../middleware/rate-limit";
 import { findDocument, listDocuments } from "../repositories/document-repository";
-import type { UploadDocument } from "../services/document-service";
+import type { DocumentService } from "../services/document-service";
 import { AppError } from "../shared/errors";
 
 /** Reads one file from the multipart field `file` into memory. */
@@ -32,14 +32,21 @@ function receiveFile(maxSizeMb: number): RequestHandler {
 export function documentsRouter({
   env,
   verifyToken,
-  uploadDocument,
+  documents,
 }: {
   env: Env;
   verifyToken: TokenVerifier;
-  uploadDocument: UploadDocument;
+  documents: DocumentService;
 }) {
   const router = Router();
   const auth = requireAuth(verifyToken);
+  // Order matters: nothing is buffered for a caller who is signed out or over the limit.
+  const acceptFile = [auth, createUploadRateLimit(), receiveFile(env.MAX_FILE_SIZE_MB)];
+
+  function requireFile(req: Request) {
+    if (!req.file) throw AppError.badRequest("Send one PDF in the `file` field.");
+    return req.file;
+  }
 
   async function getOwned(
     db: ReturnType<typeof createUserClient>,
@@ -54,8 +61,8 @@ export function documentsRouter({
 
   router.get("/documents", auth, async (req, res) => {
     const { userId, accessToken } = getAuth(req);
-    const documents = await listDocuments(createUserClient(env, accessToken), userId);
-    res.json({ documents } satisfies DocumentListResponse);
+    const found = await listDocuments(createUserClient(env, accessToken), userId);
+    res.json({ documents: found } satisfies DocumentListResponse);
   });
 
   router.get("/documents/:id", auth, async (req, res) => {
@@ -63,22 +70,22 @@ export function documentsRouter({
     res.json(await getOwned(createUserClient(env, accessToken), userId, req.params.id));
   });
 
-  // Order matters: nothing is buffered for a caller who is signed out or over the limit.
-  router.post(
-    "/documents",
-    auth,
-    createUploadRateLimit(),
-    receiveFile(env.MAX_FILE_SIZE_MB),
-    async (req, res) => {
-      const { userId, accessToken } = getAuth(req);
-      if (!req.file) throw AppError.badRequest("Send one PDF in the `file` field.");
+  router.post("/documents", acceptFile, async (req: Request, res: Response) => {
+    const { userId, accessToken } = getAuth(req);
+    const { originalname: filename, buffer: file } = requireFile(req);
+    const db = createUserClient(env, accessToken);
+    const { documentId, created } = await documents.upload({ userId, db, filename, file });
+    res.status(created ? 202 : 200).json(await getOwned(db, userId, documentId));
+  });
 
-      const db = createUserClient(env, accessToken);
-      const { originalname: filename, buffer: file } = req.file;
-      const { documentId, created } = await uploadDocument({ userId, db, filename, file });
-      res.status(created ? 202 : 200).json(await getOwned(db, userId, documentId));
-    },
-  );
+  router.post("/documents/:id/versions", acceptFile, async (req: Request, res: Response) => {
+    const { userId, accessToken } = getAuth(req);
+    const { buffer: file } = requireFile(req);
+    const db = createUserClient(env, accessToken);
+    const { id: documentId } = await getOwned(db, userId, req.params.id);
+    await documents.replace({ userId, documentId, file });
+    res.status(202).json(await getOwned(db, userId, documentId));
+  });
 
   return router;
 }

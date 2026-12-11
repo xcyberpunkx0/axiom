@@ -12,7 +12,7 @@ import { createPool } from "../infrastructure/db";
 import { createBoss, createQueues, QUEUES } from "../infrastructure/queue";
 import { createUserClient, NO_SESSION } from "../infrastructure/supabase";
 import { createServiceClient } from "../repositories/service-client";
-import { createUploadDocument, uploadDeps } from "../services/document-service";
+import { createDocumentService, documentDeps } from "../services/document-service";
 import { createCaptureLogger, createPdf, noChat } from "../testing";
 
 process.loadEnvFile(new URL("../../.env", import.meta.url));
@@ -22,11 +22,11 @@ const bucket = admin.storage.from("documents");
 const capture = createCaptureLogger();
 const pool = createPool(env.DATABASE_URL, 3, capture.logger);
 const boss = createBoss(pool, capture.logger, "worker");
-const deps = uploadDeps({ env, pool, boss, logger: capture.logger });
+const deps = documentDeps({ env, pool, boss, logger: capture.logger });
 const app = createApp({
   env,
   logger: capture.logger,
-  uploadDocument: createUploadDocument(deps),
+  documents: createDocumentService(deps),
   answerQuestion: noChat,
 });
 
@@ -187,12 +187,14 @@ describe("upload, list and get (real Supabase)", () => {
       expect(again.body).toMatchObject({ id: uploaded.id, pendingVersion: { status } });
     }
     // The early check already finds it, so the file is not even sent to storage.
-    const noStorage = createUploadDocument({
+    const noStorage = createDocumentService({
       ...deps,
       storage: { ...deps.storage, upload: () => Promise.reject(new Error("stored a duplicate")) },
     });
     const db = createUserClient(env, a.token);
-    expect(await noStorage({ userId: a.id, db, filename: "Leave Policy.pdf", file })).toEqual({
+    expect(
+      await noStorage.upload({ userId: a.id, db, filename: "Leave Policy.pdf", file }),
+    ).toEqual({
       documentId: uploaded.id,
       created: false,
     });
@@ -227,14 +229,14 @@ describe("upload, list and get (real Supabase)", () => {
 
   it("parallel uploads cannot pass the document limit", async () => {
     const c = await createTestUser();
-    const limited = createUploadDocument({
+    const limited = createDocumentService({
       ...deps,
       limits: { ...deps.limits, MAX_DOCUMENTS_PER_USER: 2 },
     });
     const db = createUserClient(env, c.token);
     const files = await Promise.all([1, 2, 3, 4, 5].map((n) => createPdf(1, `File ${n}`)));
     const results = await Promise.allSettled(
-      files.map((pdf, n) => limited({ userId: c.id, db, filename: `${n}.pdf`, file: pdf })),
+      files.map((pdf, n) => limited.upload({ userId: c.id, db, filename: `${n}.pdf`, file: pdf })),
     );
 
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
@@ -272,7 +274,7 @@ describe("upload, list and get (real Supabase)", () => {
   it("a failed transaction leaves no document, job or file", async () => {
     const d = await createTestUser();
     let storedBefore: string[] = [];
-    const broken = createUploadDocument({
+    const broken = createDocumentService({
       ...deps,
       enqueueIngestion: async () => {
         storedBefore = await storedFiles(d.id);
@@ -280,7 +282,7 @@ describe("upload, list and get (real Supabase)", () => {
       },
     });
     const db = createUserClient(env, d.token);
-    await expect(broken({ userId: d.id, db, filename: "x.pdf", file })).rejects.toThrow(
+    await expect(broken.upload({ userId: d.id, db, filename: "x.pdf", file })).rejects.toThrow(
       "queue down",
     );
     expect(storedBefore).toHaveLength(1);

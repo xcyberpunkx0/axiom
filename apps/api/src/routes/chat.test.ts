@@ -13,7 +13,7 @@ import { createApp } from "../app";
 import { loadEnv } from "../config/env";
 import type { AnswerQuestion } from "../services/chat-service";
 import { AppError, RetryableError } from "../shared/errors";
-import { createCaptureLogger, noUpload, parseSse, validEnvSource } from "../testing";
+import { createCaptureLogger, noDocuments, parseSse, validEnvSource } from "../testing";
 
 const USER = "00000000-0000-4000-8000-00000000000a";
 const OTHER = "00000000-0000-4000-8000-00000000000b";
@@ -50,7 +50,7 @@ function setup(implementation: AnswerQuestion = answers) {
   const app = createApp({
     env: loadEnv(validEnvSource),
     logger: capture.logger,
-    uploadDocument: noUpload,
+    documents: noDocuments,
     answerQuestion,
     verifyToken: async (token) => (token === "token" ? USER : null),
   });

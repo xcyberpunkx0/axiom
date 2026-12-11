@@ -5,6 +5,7 @@ const STATUS: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
   UNAUTHENTICATED: 401,
   NOT_FOUND: 404,
+  CONFLICT: 409,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_FILE: 415,
   LIMIT_EXCEEDED: 422,
@@ -38,6 +39,9 @@ export class AppError extends Error {
   /** Also for resources owned by another user: never reveal that they exist. */
   static notFound(message = "Not found") {
     return new AppError("NOT_FOUND", message);
+  }
+  static conflict(message = "Not possible right now") {
+    return new AppError("CONFLICT", message);
   }
   static payloadTooLarge(message = "Request body too large") {
     return new AppError("PAYLOAD_TOO_LARGE", message);

@@ -12,19 +12,19 @@ import { documentsRouter } from "./routes/documents";
 import { healthRouter } from "./routes/health";
 import { workspaceRouter } from "./routes/workspace";
 import type { AnswerQuestion } from "./services/chat-service";
-import type { UploadDocument } from "./services/document-service";
+import type { DocumentService } from "./services/document-service";
 import { serializers, type Logger } from "./shared/logger";
 
 export function createApp({
   env,
   logger,
-  uploadDocument,
+  documents,
   answerQuestion,
   verifyToken = createSupabaseTokenVerifier(env),
 }: {
   env: Env;
   logger: Logger;
-  uploadDocument: UploadDocument;
+  documents: DocumentService;
   answerQuestion: AnswerQuestion;
   /** Tests inject a fake; production verifies against Supabase Auth. */
   verifyToken?: TokenVerifier;
@@ -40,7 +40,7 @@ export function createApp({
   app.use(healthRouter);
   // Auth is per route, so unknown /api/v1 paths still get 404 rather than 401.
   app.use("/api/v1", workspaceRouter({ env, verifyToken }));
-  app.use("/api/v1", documentsRouter({ env, verifyToken, uploadDocument }));
+  app.use("/api/v1", documentsRouter({ env, verifyToken, documents }));
   app.use("/api/v1", chatRouter({ env, verifyToken, answerQuestion }));
 
   app.use(notFound);

@@ -3,9 +3,9 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../app";
 import { loadEnv } from "../config/env";
-import type { UploadDocument } from "../services/document-service";
+import type { DocumentService } from "../services/document-service";
 import { AppError } from "../shared/errors";
-import { createCaptureLogger, noChat, validEnvSource } from "../testing";
+import { createCaptureLogger, noChat, noDocuments, validEnvSource } from "../testing";
 
 // Reading documents back needs RLS, so the 200 and 202 responses are covered
 // in integration/documents.integration.ts.
@@ -15,13 +15,13 @@ const MEGABYTE = 1024 * 1024;
 
 function setup() {
   const capture = createCaptureLogger();
-  const uploadDocument = vi.fn<UploadDocument>(async () => {
+  const uploadDocument = vi.fn<DocumentService["upload"]>(async () => {
     throw AppError.unsupportedFile("This file is not a PDF.");
   });
   const app = createApp({
     env: loadEnv({ ...validEnvSource, MAX_FILE_SIZE_MB: "1" }),
     logger: capture.logger,
-    uploadDocument,
+    documents: { ...noDocuments, upload: uploadDocument },
     answerQuestion: noChat,
     verifyToken: async (token) => (token === "token" ? USER : null),
   });
@@ -108,6 +108,37 @@ describe("authentication", () => {
 
   it.each(["/api/v1/documents", `/api/v1/documents/${USER}`])("GET %s needs a token", async (p) => {
     expectEnvelope(await request(setup().app).get(p), 401, "UNAUTHENTICATED");
+  });
+});
+
+describe("POST /api/v1/documents/:id/versions", () => {
+  const versions = (app: ReturnType<typeof setup>["app"], id: string) =>
+    request(app).post(`/api/v1/documents/${id}/versions`);
+
+  it("needs a token", async () => {
+    expectEnvelope(await versions(setup().app, USER), 401, "UNAUTHENTICATED");
+  });
+
+  it("returns 404 for an id that is not a UUID", async () => {
+    const res = await versions(setup().app, "nope")
+      .set("Authorization", "Bearer token")
+      .attach("file", Buffer.from("x"), "a.pdf");
+    expectEnvelope(res, 404, "NOT_FOUND");
+  });
+
+  it("needs a file within the size limit", async () => {
+    const { app } = setup();
+    const send = () => versions(app, USER).set("Authorization", "Bearer token");
+    expectEnvelope(await send(), 400, "BAD_REQUEST");
+    const big = await send().attach("file", Buffer.alloc(MEGABYTE + 1), "big.pdf");
+    expectEnvelope(big, 413, "PAYLOAD_TOO_LARGE");
+  });
+
+  it("shares the upload limit", async () => {
+    const { app, post } = setup();
+    for (let i = 0; i < 10; i++) await post();
+    const res = await versions(app, USER).set("Authorization", "Bearer token");
+    expectEnvelope(res, 429, "RATE_LIMITED");
   });
 });
 

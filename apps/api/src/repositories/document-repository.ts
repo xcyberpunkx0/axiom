@@ -170,11 +170,14 @@ export async function lockUploads(
   };
 }
 
-export interface NewDocument {
-  documentId: string;
-  versionId: string;
+/** A document, and the user it must belong to for anything to happen. */
+export interface OwnedDocument {
   userId: string;
-  title: string;
+  documentId: string;
+}
+
+export interface NewVersion extends OwnedDocument {
+  versionId: string;
   storagePath: string;
   sha256: string;
   sizeBytes: number;
@@ -182,24 +185,82 @@ export interface NewDocument {
 }
 
 /** Inserts the document and its first version. */
-export async function insertDocument(tx: Transaction, doc: NewDocument): Promise<void> {
+export async function insertDocument(
+  tx: Transaction,
+  { title, ...version }: NewVersion & { title: string },
+): Promise<void> {
   await tx.query("insert into public.documents (id, user_id, title) values ($1, $2, $3)", [
-    doc.documentId,
-    doc.userId,
-    doc.title,
+    version.documentId,
+    version.userId,
+    title,
   ]);
+  await insertVersion(tx, version);
+}
+
+/** Adds the next version. For an existing document, the caller holds its lock. */
+export async function insertVersion(tx: Transaction, version: NewVersion): Promise<void> {
   await tx.query(
     `insert into public.document_versions
        (id, document_id, user_id, version_number, storage_path, file_sha256, file_size_bytes, page_count)
-     values ($1, $2, $3, 1, $4, $5, $6, $7)`,
+     values ($1, $2, $3,
+             (select coalesce(max(version_number), 0) + 1
+                from public.document_versions
+               where document_id = $2 and user_id = $3),
+             $4, $5, $6, $7)`,
     [
-      doc.versionId,
-      doc.documentId,
-      doc.userId,
-      doc.storagePath,
-      doc.sha256,
-      doc.sizeBytes,
-      doc.pageCount,
+      version.versionId,
+      version.documentId,
+      version.userId,
+      version.storagePath,
+      version.sha256,
+      version.sizeBytes,
+      version.pageCount,
     ],
+  );
+}
+
+/** Holds the document until the transaction ends. Null when the user has no such document. */
+export async function lockDocument(
+  tx: Transaction,
+  { userId, documentId }: OwnedDocument,
+): Promise<DocumentStatus | null> {
+  const { rows } = await tx.query(
+    "select status from public.documents where id = $1 and user_id = $2 for update",
+    [documentId, userId],
+  );
+  return rows.length > 0 ? z.object({ status: DocumentStatus }).parse(rows[0]).status : null;
+}
+
+/** Deletes the versions that never worked. Returns their files. */
+export async function deleteFailedVersions(
+  tx: Transaction,
+  { userId, documentId }: OwnedDocument,
+): Promise<string[]> {
+  const { rows } = await tx.query(
+    `delete from public.document_versions
+      where document_id = $1 and user_id = $2 and status = 'failed'
+      returning storage_path`,
+    [documentId, userId],
+  );
+  return z
+    .array(z.object({ storage_path: z.string() }))
+    .parse(rows)
+    .map((row) => row.storage_path);
+}
+
+/** Takes the document out of search until its newest version is ready. */
+export async function markPending(
+  tx: Transaction,
+  { userId, documentId }: OwnedDocument,
+): Promise<void> {
+  await tx.query(
+    `update public.documents d
+        set status = (case when exists (select 1
+                                          from public.document_versions v
+                                         where v.document_id = d.id and v.is_active)
+                           then 'updating' else 'processing' end)::public.document_status,
+            updated_at = now()
+      where d.id = $1 and d.user_id = $2`,
+    [documentId, userId],
   );
 }

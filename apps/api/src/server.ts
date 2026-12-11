@@ -3,7 +3,7 @@ import { EnvError, loadEnv, type Env } from "./config/env";
 import { createPool } from "./infrastructure/db";
 import { createBoss } from "./infrastructure/queue";
 import { chatDeps, createChat } from "./services/chat-service";
-import { createUploadDocument, uploadDeps } from "./services/document-service";
+import { createDocumentService, documentDeps } from "./services/document-service";
 import { createLogger } from "./shared/logger";
 
 let env: Env;
@@ -26,9 +26,9 @@ try {
   process.exit(1);
 }
 
-const uploadDocument = createUploadDocument(uploadDeps({ env, pool, boss, logger }));
+const documents = createDocumentService(documentDeps({ env, pool, boss, logger }));
 const answerQuestion = createChat(chatDeps(env, logger));
-const server = createApp({ env, logger, uploadDocument, answerQuestion }).listen(env.PORT, () => {
+const server = createApp({ env, logger, documents, answerQuestion }).listen(env.PORT, () => {
   logger.info({ port: env.PORT }, "api listening");
 });
 

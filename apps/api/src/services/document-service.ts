@@ -21,16 +21,30 @@ export interface UploadInput {
   file: Buffer;
 }
 
-/** `created: false` means the user already has this document, or it is being processed. */
-export type UploadDocument = (
-  input: UploadInput,
-) => Promise<{ documentId: string; created: boolean }>;
+export interface ReplaceInput extends documentRepository.OwnedDocument {
+  file: Buffer;
+}
 
-export interface UploadDeps {
+/** Every `userId` here comes from the verified JWT. */
+export interface DocumentService {
+  /** `created: false` means the user already has this document, or it is being processed. */
+  upload(input: UploadInput): Promise<{ documentId: string; created: boolean }>;
+  /** Adds a version. The document leaves search until that version is ready. */
+  replace(input: ReplaceInput): Promise<void>;
+}
+
+export interface DocumentDeps {
   limits: Pick<Env, "MAX_DOCUMENT_PAGES" | "MAX_DOCUMENTS_PER_USER">;
   documents: Pick<
     typeof documentRepository,
-    "findDuplicate" | "countDocuments" | "lockUploads" | "insertDocument"
+    | "findDuplicate"
+    | "countDocuments"
+    | "lockUploads"
+    | "insertDocument"
+    | "lockDocument"
+    | "insertVersion"
+    | "deleteFailedVersions"
+    | "markPending"
   >;
   storage: Pick<FileStorage, "upload" | "remove">;
   transaction: <T>(fn: (tx: Transaction) => Promise<T>) => Promise<T>;
@@ -38,6 +52,7 @@ export interface UploadDeps {
     tx: Transaction,
     job: { versionId: string; userId: string },
   ) => Promise<unknown>;
+  enqueueFileRemoval: (tx: Transaction, paths: string[]) => Promise<unknown>;
   logger: Pick<Logger, "warn">;
 }
 
@@ -76,7 +91,10 @@ async function checkPdf(file: Buffer, maxPages: number): Promise<{ pageCount: nu
   return pdf;
 }
 
-export function createUploadDocument(deps: UploadDeps): UploadDocument {
+const stillProcessing = () =>
+  AppError.conflict("This document is still being processed. Try again when it has finished.");
+
+export function createDocumentService(deps: DocumentDeps): DocumentService {
   const { limits, documents, storage, transaction, enqueueIngestion, logger } = deps;
 
   function assertRoomFor(count: number) {
@@ -87,61 +105,95 @@ export function createUploadDocument(deps: UploadDeps): UploadDocument {
     }
   }
 
-  return async ({ userId, db, filename, file }) => {
+  async function describeVersion(userId: string, documentId: string, file: Buffer) {
     const { pageCount } = await checkPdf(file, limits.MAX_DOCUMENT_PAGES);
-    const title = titleFromFilename(filename);
-    const sha256 = createHash("sha256").update(file).digest("hex");
-    const identity = { userId, title, sha256 };
-
-    // Early answers that save an upload. The transaction below decides for real.
-    const duplicate = await documents.findDuplicate(db, identity);
-    if (duplicate) return { documentId: duplicate, created: false };
-    assertRoomFor(await documents.countDocuments(db, userId));
-
-    const documentId = randomUUID();
     const versionId = randomUUID();
-    const storagePath = `${userId}/${documentId}/${versionId}.pdf`;
+    return {
+      userId,
+      documentId,
+      versionId,
+      storagePath: `${userId}/${documentId}/${versionId}.pdf`,
+      sha256: createHash("sha256").update(file).digest("hex"),
+      sizeBytes: file.length,
+      pageCount,
+    };
+  }
 
-    async function discardFile() {
-      try {
-        await storage.remove(storagePath);
-      } catch {
-        // Harmless: nothing points at the file. The caller's result matters more.
-        logger.warn({ documentId, versionId }, "could not remove an unused upload");
-      }
-    }
-
+  /** Stores the file, then commits. The file stays only if `commit` returns true. */
+  async function storeThenCommit(
+    { documentId, versionId, storagePath }: documentRepository.NewVersion,
+    file: Buffer,
+    commit: (tx: Transaction) => Promise<boolean>,
+  ): Promise<void> {
+    let kept = false;
     try {
       // Before the transaction, so a slow upload never holds a database
       // connection. A crash from here to the commit leaves a file that no
       // document points at (docs/architecture.md, risk 7).
       await storage.upload(storagePath, file);
-      const result = await transaction(async (tx) => {
-        const { count, duplicateId } = await documents.lockUploads(tx, identity);
-        if (duplicateId) return { documentId: duplicateId, created: false };
-        assertRoomFor(count);
-        await documents.insertDocument(tx, {
-          documentId,
-          versionId,
-          ...identity,
-          storagePath,
-          sizeBytes: file.length,
-          pageCount,
-        });
-        await enqueueIngestion(tx, { versionId, userId });
-        return { documentId, created: true };
-      });
-      if (!result.created) await discardFile();
-      return result;
-    } catch (err) {
-      await discardFile();
-      throw err;
+      kept = await transaction(commit);
+    } finally {
+      if (!kept) {
+        try {
+          await storage.remove(storagePath);
+        } catch {
+          // Harmless: nothing points at the file. The caller's result matters more.
+          logger.warn({ documentId, versionId }, "could not remove an unused upload");
+        }
+      }
     }
+  }
+
+  return {
+    async upload({ userId, db, filename, file }) {
+      const version = await describeVersion(userId, randomUUID(), file);
+      const title = titleFromFilename(filename);
+      const identity = { userId, title, sha256: version.sha256 };
+
+      // Early answers that save an upload. The transaction below decides for real.
+      const duplicate = await documents.findDuplicate(db, identity);
+      if (duplicate) return { documentId: duplicate, created: false };
+      assertRoomFor(await documents.countDocuments(db, userId));
+
+      let result = { documentId: version.documentId, created: true };
+      await storeThenCommit(version, file, async (tx) => {
+        const { count, duplicateId } = await documents.lockUploads(tx, identity);
+        if (duplicateId) {
+          result = { documentId: duplicateId, created: false };
+          return false;
+        }
+        assertRoomFor(count);
+        await documents.insertDocument(tx, { ...version, title });
+        await enqueueIngestion(tx, { versionId: version.versionId, userId });
+        return true;
+      });
+      return result;
+    },
+
+    async replace({ userId, documentId, file }) {
+      const version = await describeVersion(userId, documentId, file);
+      const owner = { userId, documentId };
+
+      await storeThenCommit(version, file, async (tx) => {
+        const status = await documents.lockDocument(tx, owner);
+        if (!status) throw AppError.notFound("Document not found");
+        // Otherwise the older of two pending versions could finish last and win.
+        if (status === "processing" || status === "updating") throw stillProcessing();
+
+        // Numbered before the failed ones go, so the new version never reuses their number.
+        await documents.insertVersion(tx, version);
+        const unused = await documents.deleteFailedVersions(tx, owner);
+        if (unused.length > 0) await deps.enqueueFileRemoval(tx, unused);
+        await documents.markPending(tx, owner);
+        await enqueueIngestion(tx, { versionId: version.versionId, userId });
+        return true;
+      });
+    },
   };
 }
 
 /** The production wiring. */
-export function uploadDeps({
+export function documentDeps({
   env,
   pool,
   boss,
@@ -151,7 +203,7 @@ export function uploadDeps({
   pool: Pool;
   boss: PgBoss;
   logger: Logger;
-}): UploadDeps {
+}): DocumentDeps {
   return {
     limits: env,
     documents: documentRepository,
@@ -161,5 +213,6 @@ export function uploadDeps({
     // The group caps how many of one user's jobs run at the same time.
     enqueueIngestion: (tx, { versionId, userId }) =>
       enqueue(boss, tx, QUEUES.ingestVersion, { versionId }, { group: { id: userId } }),
+    enqueueFileRemoval: (tx, paths) => enqueue(boss, tx, QUEUES.deleteStorageObjects, { paths }),
   };
 }

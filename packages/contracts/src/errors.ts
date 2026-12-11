@@ -6,6 +6,8 @@ export const ErrorCode = z.enum([
   "UNAUTHENTICATED",
   // Also used for other users' resources: never reveal that they exist.
   "NOT_FOUND",
+  // The resource is in a state that does not allow this right now.
+  "CONFLICT",
   "PAYLOAD_TOO_LARGE",
   "UNSUPPORTED_FILE",
   "LIMIT_EXCEEDED",

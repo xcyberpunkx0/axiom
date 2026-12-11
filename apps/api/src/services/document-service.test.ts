@@ -1,15 +1,31 @@
 import { createHash } from "node:crypto";
+import type { DocumentStatus } from "@axiom/contracts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import type { Transaction } from "../infrastructure/db";
 import { createCaptureLogger, createPdf } from "../testing";
-import { createUploadDocument, titleFromFilename, type UploadDeps } from "./document-service";
+import { createDocumentService, titleFromFilename, type DocumentDeps } from "./document-service";
 
 const USER = "00000000-0000-4000-8000-00000000000a";
 const EXISTING = "00000000-0000-4000-8000-0000000000ee";
+const DOCUMENT = "00000000-0000-4000-8000-0000000000dd";
 const db = {} as SupabaseClient;
 const tx = {} as Transaction;
+
+async function encryptedPdf() {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  doc.context.trailerInfo.Encrypt = doc.context.register(doc.context.obj({ Filter: "Standard" }));
+  return Buffer.from(await doc.save());
+}
+
+const BAD_FILES: [string, string, RegExp, () => Buffer | Promise<Buffer>][] = [
+  ["a file that is not a PDF", "UNSUPPORTED_FILE", /not a PDF/, () => Buffer.from("PK zip")],
+  ["a damaged PDF", "UNSUPPORTED_FILE", /damaged/, () => Buffer.from("%PDF-1.7\n")],
+  ["a password-protected PDF", "UNSUPPORTED_FILE", /password-protected/, encryptedPdf],
+  ["a PDF over the page limit", "LIMIT_EXCEEDED", /4 pages/, () => createPdf(4)],
+];
 
 /** Fakes that record the order of side effects. "locked" values are what the transaction sees. */
 function setup({
@@ -17,6 +33,8 @@ function setup({
   lockedDuplicate = null as string | null,
   count = 0 as number,
   lockedCount = count as number,
+  status = "ready" as DocumentStatus | null,
+  failedPaths = [] as string[],
   failAt = "",
   removeFails = false,
 } = {}) {
@@ -26,28 +44,42 @@ function setup({
     if (name === failAt) throw new Error(`${name} failed`);
   };
   const documents = {
-    findDuplicate: vi.fn<UploadDeps["documents"]["findDuplicate"]>(async () => duplicate),
-    countDocuments: vi.fn<UploadDeps["documents"]["countDocuments"]>(async () => count),
-    lockUploads: vi.fn<UploadDeps["documents"]["lockUploads"]>(async () => {
+    findDuplicate: vi.fn<DocumentDeps["documents"]["findDuplicate"]>(async () => duplicate),
+    countDocuments: vi.fn<DocumentDeps["documents"]["countDocuments"]>(async () => count),
+    lockUploads: vi.fn<DocumentDeps["documents"]["lockUploads"]>(async () => {
       step("lock");
       return { count: lockedCount, duplicateId: lockedDuplicate };
     }),
-    insertDocument: vi.fn<UploadDeps["documents"]["insertDocument"]>(async () => step("insert")),
+    insertDocument: vi.fn<DocumentDeps["documents"]["insertDocument"]>(async () => step("insert")),
+    lockDocument: vi.fn<DocumentDeps["documents"]["lockDocument"]>(async () => {
+      step("lock");
+      return status;
+    }),
+    insertVersion: vi.fn<DocumentDeps["documents"]["insertVersion"]>(async () => step("insert")),
+    deleteFailedVersions: vi.fn<DocumentDeps["documents"]["deleteFailedVersions"]>(async () => {
+      step("delete failed");
+      return failedPaths;
+    }),
+    markPending: vi.fn<DocumentDeps["documents"]["markPending"]>(async () => step("mark")),
   };
   const storage = {
-    upload: vi.fn<UploadDeps["storage"]["upload"]>(async () => step("store")),
-    remove: vi.fn<UploadDeps["storage"]["remove"]>(async () => {
+    upload: vi.fn<DocumentDeps["storage"]["upload"]>(async () => step("store")),
+    remove: vi.fn<DocumentDeps["storage"]["remove"]>(async () => {
       step("remove");
       if (removeFails) throw new Error("remove failed");
     }),
   };
-  const enqueueIngestion = vi.fn<UploadDeps["enqueueIngestion"]>(async () => step("enqueue"));
+  const enqueueIngestion = vi.fn<DocumentDeps["enqueueIngestion"]>(async () => step("enqueue"));
+  const enqueueFileRemoval = vi.fn<DocumentDeps["enqueueFileRemoval"]>(async () =>
+    step("enqueue removal"),
+  );
   const { logger, text } = createCaptureLogger();
-  const upload = createUploadDocument({
+  const service = createDocumentService({
     limits: { MAX_DOCUMENT_PAGES: 3, MAX_DOCUMENTS_PER_USER: 2 },
     documents,
     storage,
     enqueueIngestion,
+    enqueueFileRemoval,
     logger,
     transaction: async (fn) => {
       calls.push("begin");
@@ -62,8 +94,18 @@ function setup({
     },
   });
   const run = (file: Buffer, filename = "Policy.pdf") =>
-    upload({ userId: USER, db, filename, file });
-  return { run, calls, documents, storage, enqueueIngestion, logged: text };
+    service.upload({ userId: USER, db, filename, file });
+  const replace = (file: Buffer) => service.replace({ userId: USER, documentId: DOCUMENT, file });
+  return {
+    run,
+    replace,
+    calls,
+    documents,
+    storage,
+    enqueueIngestion,
+    enqueueFileRemoval,
+    logged: text,
+  };
 }
 
 describe("upload", () => {
@@ -145,19 +187,7 @@ describe("upload", () => {
     expect(doubled.storage.remove).toHaveBeenCalledOnce();
   });
 
-  async function encryptedPdf() {
-    const doc = await PDFDocument.create();
-    doc.addPage();
-    doc.context.trailerInfo.Encrypt = doc.context.register(doc.context.obj({ Filter: "Standard" }));
-    return Buffer.from(await doc.save());
-  }
-
-  it.each([
-    ["a file that is not a PDF", "UNSUPPORTED_FILE", /not a PDF/, () => Buffer.from("PK zip")],
-    ["a damaged PDF", "UNSUPPORTED_FILE", /damaged/, () => Buffer.from("%PDF-1.7\n")],
-    ["a password-protected PDF", "UNSUPPORTED_FILE", /password-protected/, encryptedPdf],
-    ["a PDF over the page limit", "LIMIT_EXCEEDED", /4 pages/, () => createPdf(4)],
-  ])("rejects %s before touching the database", async (_name, code, message, file) => {
+  it.each(BAD_FILES)("rejects %s before touching the database", async (_n, code, message, file) => {
     const { run, calls, documents } = setup();
     await expect(run(await file())).rejects.toMatchObject({
       code,
@@ -165,6 +195,82 @@ describe("upload", () => {
     });
     expect(calls).toEqual([]);
     expect(documents.findDuplicate).not.toHaveBeenCalled();
+  });
+});
+
+describe("replace", () => {
+  it.each<DocumentStatus>(["ready", "failed", "update_failed"])(
+    "stores the file first, then adds and queues the version (%s document)",
+    async (status) => {
+      const t = setup({ status });
+      const file = await createPdf(3);
+      await t.replace(file);
+
+      expect(t.calls).toEqual([
+        "store",
+        "begin",
+        "lock",
+        "insert",
+        "delete failed",
+        "mark",
+        "enqueue",
+        "commit",
+      ]);
+      const owner = { userId: USER, documentId: DOCUMENT };
+      expect(t.documents.lockDocument).toHaveBeenCalledWith(tx, owner);
+      const inserted = t.documents.insertVersion.mock.calls[0]?.[1];
+      expect(inserted).toEqual({
+        ...owner,
+        versionId: expect.any(String),
+        storagePath: `${USER}/${DOCUMENT}/${inserted?.versionId}.pdf`,
+        sha256: createHash("sha256").update(file).digest("hex"),
+        sizeBytes: file.length,
+        pageCount: 3,
+      });
+      expect(t.storage.upload).toHaveBeenCalledWith(inserted?.storagePath, file);
+      expect(t.documents.markPending).toHaveBeenCalledWith(tx, owner);
+      expect(t.enqueueIngestion).toHaveBeenCalledWith(tx, {
+        versionId: inserted?.versionId,
+        userId: USER,
+      });
+    },
+  );
+
+  it("removes the files of versions that never worked", async () => {
+    const { replace, calls, enqueueFileRemoval } = setup({ failedPaths: ["old.pdf"] });
+    await replace(await createPdf());
+    expect(calls.slice(-4)).toEqual(["enqueue removal", "mark", "enqueue", "commit"]);
+    expect(enqueueFileRemoval).toHaveBeenCalledExactlyOnceWith(tx, ["old.pdf"]);
+  });
+
+  it.each<[DocumentStatus | null, string]>([
+    ["processing", "CONFLICT"],
+    ["updating", "CONFLICT"],
+    // Someone else's document, or one deleted during the upload.
+    [null, "NOT_FOUND"],
+  ])("a %s document is left alone, and the file is removed", async (status, code) => {
+    const { replace, calls } = setup({ status });
+    await expect(replace(await createPdf())).rejects.toMatchObject({ code });
+    expect(calls).toEqual(["store", "begin", "lock", "rollback", "remove"]);
+  });
+
+  it.each(["store", "insert", "delete failed", "mark", "enqueue", "commit"])(
+    "removes the file it stored when %s fails",
+    async (failAt) => {
+      const { replace, calls, storage } = setup({ failAt });
+      await expect(replace(await createPdf())).rejects.toThrow(`${failAt} failed`);
+      expect(calls.at(-1)).toBe("remove");
+      expect(storage.remove).toHaveBeenCalledExactlyOnceWith(storage.upload.mock.calls[0]?.[0]);
+    },
+  );
+
+  it.each(BAD_FILES)("rejects %s before storing anything", async (_name, code, message, file) => {
+    const { replace, calls } = setup();
+    await expect(replace(await file())).rejects.toMatchObject({
+      code,
+      message: expect.stringMatching(message),
+    });
+    expect(calls).toEqual([]);
   });
 });
 
