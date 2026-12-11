@@ -102,6 +102,22 @@ export async function findDocument(
   return data ? toDocumentDto(DocumentRow.parse(data)) : null;
 }
 
+/** The file of the version that answers come from. Null when the user has no such document, or none is ready. */
+export async function findActiveFile(
+  db: SupabaseClient,
+  { userId, documentId }: OwnedDocument,
+): Promise<string | null> {
+  const { data, error } = await db
+    .from("document_versions")
+    .select("storage_path")
+    .eq("user_id", userId)
+    .eq("document_id", documentId)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error) throw new Error(`file read failed (${error.code})`);
+  return data ? z.object({ storage_path: z.string() }).parse(data).storage_path : null;
+}
+
 /** The same file under the same title, for the same user. */
 export interface UploadIdentity {
   userId: string;

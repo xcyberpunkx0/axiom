@@ -18,15 +18,16 @@ function setup() {
   const uploadDocument = vi.fn<DocumentService["upload"]>(async () => {
     throw AppError.unsupportedFile("This file is not a PDF.");
   });
+  const fileUrl = vi.fn<DocumentService["fileUrl"]>(async () => "https://files/secret-link");
   const app = createApp({
     env: loadEnv({ ...validEnvSource, MAX_FILE_SIZE_MB: "1" }),
     logger: capture.logger,
-    documents: { ...noDocuments, upload: uploadDocument },
+    documents: { ...noDocuments, upload: uploadDocument, fileUrl },
     answerQuestion: noChat,
     verifyToken: async (token) => (token === "token" ? USER : null),
   });
   const post = () => request(app).post("/api/v1/documents").set("Authorization", "Bearer token");
-  return { app, post, uploadDocument, ...capture };
+  return { app, post, uploadDocument, fileUrl, ...capture };
 }
 
 function expectEnvelope(res: request.Response, status: number, code: string) {
@@ -184,5 +185,45 @@ describe("GET /api/v1/documents/:id", () => {
       .get("/api/v1/documents/1%27%20or%201=1")
       .set("Authorization", "Bearer token");
     expectEnvelope(res, 404, "NOT_FOUND");
+  });
+});
+
+describe("GET /api/v1/documents/:id/file", () => {
+  const file = (app: ReturnType<typeof setup>["app"], path = `${USER}/file`) =>
+    request(app).get(`/api/v1/documents/${path}`).set("Authorization", "Bearer token");
+
+  it("needs a token", async () => {
+    const res = await request(setup().app).get(`/api/v1/documents/${USER}/file`);
+    expectEnvelope(res, 401, "UNAUTHENTICATED");
+  });
+
+  it("returns a link that is neither cached nor logged", async () => {
+    const { app, fileUrl, text } = setup();
+    const res = await file(app, `${USER}/file?page=7`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ url: "https://files/secret-link" });
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(fileUrl.mock.calls[0]?.[0]).toMatchObject({ userId: USER, documentId: USER, page: 7 });
+    expect(text()).not.toContain("secret-link");
+  });
+
+  it("starts at page 1 by default", async () => {
+    const { app, fileUrl } = setup();
+    await file(app);
+    expect(fileUrl.mock.calls[0]?.[0]).toMatchObject({ page: 1 });
+  });
+
+  it.each(["0", "-1", "1.5", "x", "", "1&page=2"])("rejects page=%s", async (page) => {
+    const { app, fileUrl } = setup();
+    expectEnvelope(await file(app, `${USER}/file?page=${page}`), 400, "VALIDATION_FAILED");
+    expect(fileUrl).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an id that is not a UUID", async () => {
+    const { app, fileUrl } = setup();
+    const res = await file(app, "nope/file");
+    expectEnvelope(res, 404, "NOT_FOUND");
+    expect(res.body.error.message).toBe("Document not found");
+    expect(fileUrl).not.toHaveBeenCalled();
   });
 });

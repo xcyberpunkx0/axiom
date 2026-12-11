@@ -1,4 +1,4 @@
-import type { DocumentDto, DocumentListResponse } from "@axiom/contracts";
+import type { DocumentDto, DocumentFileResponse, DocumentListResponse } from "@axiom/contracts";
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
@@ -29,6 +29,8 @@ function receiveFile(maxSizeMb: number): RequestHandler {
   };
 }
 
+const FileQuery = z.object({ page: z.coerce.number().int().min(1).default(1) });
+
 export function documentsRouter({
   env,
   verifyToken,
@@ -50,13 +52,18 @@ export function documentsRouter({
     return req.file;
   }
 
+  function parseDocumentId(id: unknown): string {
+    const documentId = z.uuid().safeParse(id);
+    if (!documentId.success) throw AppError.notFound("Document not found");
+    return documentId.data;
+  }
+
   async function getOwned(
     db: ReturnType<typeof createUserClient>,
     userId: string,
     id: unknown,
   ): Promise<DocumentDto> {
-    const documentId = z.uuid().safeParse(id);
-    const document = documentId.success ? await findDocument(db, userId, documentId.data) : null;
+    const document = await findDocument(db, userId, parseDocumentId(id));
     if (!document) throw AppError.notFound("Document not found");
     return document;
   }
@@ -70,6 +77,17 @@ export function documentsRouter({
   router.get("/documents/:id", auth, async (req, res) => {
     const { userId, accessToken } = getAuth(req);
     res.json(await getOwned(createUserClient(env, accessToken), userId, req.params.id));
+  });
+
+  // JSON rather than a redirect: a plain link cannot send the bearer token.
+  router.get("/documents/:id/file", auth, async (req, res) => {
+    const { userId, accessToken } = getAuth(req);
+    const documentId = parseDocumentId(req.params.id);
+    const query = FileQuery.safeParse(req.query);
+    if (!query.success) throw AppError.validationFailed("`page` must be a whole number from 1.");
+    const db = createUserClient(env, accessToken);
+    const url = await documents.fileUrl({ userId, documentId, db, page: query.data.page });
+    res.set("Cache-Control", "no-store").json({ url } satisfies DocumentFileResponse);
   });
 
   router.post("/documents", acceptFile, async (req: Request, res: Response) => {

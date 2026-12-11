@@ -60,3 +60,7 @@ export type DocumentDto = z.infer<typeof DocumentDto>;
 /** Newest first. */
 export const DocumentListResponse = z.object({ documents: z.array(DocumentDto) });
 export type DocumentListResponse = z.infer<typeof DocumentListResponse>;
+
+/** A link to the original PDF, open at a page. It works for anyone who has it, for five minutes. */
+export const DocumentFileResponse = z.object({ url: z.url() });
+export type DocumentFileResponse = z.infer<typeof DocumentFileResponse>;

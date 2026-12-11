@@ -8,6 +8,8 @@ export interface FileStorage {
   download(path: string): Promise<Buffer>;
   /** Removing a file that is not there succeeds. */
   remove(path: string): Promise<void>;
+  /** Lets whoever has the URL read the file, so check who is asking first. Never log it. */
+  signedUrl(path: string, expiresInSeconds: number): Promise<string>;
 }
 
 export function createFileStorage(env: Env): FileStorage {
@@ -25,6 +27,11 @@ export function createFileStorage(env: Env): FileStorage {
     async remove(path) {
       const { error } = await bucket.remove([path]);
       if (error) throw new Error(`storage remove failed (${error.name})`);
+    },
+    async signedUrl(path, expiresInSeconds) {
+      const { data, error } = await bucket.createSignedUrl(path, expiresInSeconds);
+      if (error) throw new RetryableError("STORAGE_UNAVAILABLE");
+      return data.signedUrl;
     },
   };
 }

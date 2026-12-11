@@ -24,6 +24,7 @@ export const noDocuments: DocumentService = {
   replace: unexpected,
   retry: unexpected,
   remove: unexpected,
+  fileUrl: unexpected,
 };
 
 /** For apps whose test never chats. */

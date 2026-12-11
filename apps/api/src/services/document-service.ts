@@ -11,6 +11,7 @@ import { AppError } from "../shared/errors";
 import type { Logger } from "../shared/logger";
 
 const MAX_TITLE_LENGTH = 255;
+const FILE_URL_SECONDS = 5 * 60;
 
 export interface UploadInput {
   /** From the verified JWT. */
@@ -25,6 +26,12 @@ export interface ReplaceInput extends documentRepository.OwnedDocument {
   file: Buffer;
 }
 
+export interface FileUrlInput extends documentRepository.OwnedDocument {
+  /** The caller's own client, so the ownership check runs under RLS. */
+  db: SupabaseClient;
+  page: number;
+}
+
 /** Every `userId` here comes from the verified JWT. */
 export interface DocumentService {
   /** `created: false` means the user already has this document, or it is being processed. */
@@ -35,6 +42,8 @@ export interface DocumentService {
   retry(owner: documentRepository.OwnedDocument): Promise<void>;
   /** Deletes the document now, and its files soon after. */
   remove(owner: documentRepository.OwnedDocument): Promise<void>;
+  /** A short-lived link to the original PDF, open at the page. */
+  fileUrl(input: FileUrlInput): Promise<string>;
 }
 
 export interface DocumentDeps {
@@ -50,9 +59,10 @@ export interface DocumentDeps {
     | "deleteFailedVersions"
     | "requeueFailedVersion"
     | "deleteDocument"
+    | "findActiveFile"
     | "markPending"
   >;
-  storage: Pick<FileStorage, "upload" | "remove">;
+  storage: Pick<FileStorage, "upload" | "remove" | "signedUrl">;
   transaction: <T>(fn: (tx: Transaction) => Promise<T>) => Promise<T>;
   enqueueIngestion: (
     tx: Transaction,
@@ -218,6 +228,12 @@ export function createDocumentService(deps: DocumentDeps): DocumentService {
         if (!status) throw AppError.notFound("Document not found");
         await deps.enqueueFileRemoval(tx, await documents.deleteDocument(tx, owner));
       });
+    },
+
+    async fileUrl({ userId, documentId, db, page }) {
+      const path = await documents.findActiveFile(db, { userId, documentId });
+      if (!path) throw AppError.notFound("Document not found");
+      return `${await storage.signedUrl(path, FILE_URL_SECONDS)}#page=${page}`;
     },
   };
 }

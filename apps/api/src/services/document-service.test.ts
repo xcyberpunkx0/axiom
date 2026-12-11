@@ -37,6 +37,7 @@ function setup({
   status = "ready" as DocumentStatus | null,
   failedVersion = VERSION as string | null,
   failedPaths = [] as string[],
+  activeFile = "v1.pdf" as string | null,
   failAt = "",
   removeFails = false,
 } = {}) {
@@ -70,6 +71,7 @@ function setup({
       step("delete");
       return ["v1.pdf", "v2.pdf"];
     }),
+    findActiveFile: vi.fn<DocumentDeps["documents"]["findActiveFile"]>(async () => activeFile),
     markPending: vi.fn<DocumentDeps["documents"]["markPending"]>(async () => step("mark")),
   };
   const storage = {
@@ -78,6 +80,9 @@ function setup({
       step("remove");
       if (removeFails) throw new Error("remove failed");
     }),
+    signedUrl: vi.fn<DocumentDeps["storage"]["signedUrl"]>(
+      async (path) => `https://files/${path}?token=t`,
+    ),
   };
   const enqueueIngestion = vi.fn<DocumentDeps["enqueueIngestion"]>(async () => step("enqueue"));
   const enqueueFileRemoval = vi.fn<DocumentDeps["enqueueFileRemoval"]>(async () =>
@@ -108,11 +113,14 @@ function setup({
   const replace = (file: Buffer) => service.replace({ userId: USER, documentId: DOCUMENT, file });
   const retry = () => service.retry({ userId: USER, documentId: DOCUMENT });
   const remove = () => service.remove({ userId: USER, documentId: DOCUMENT });
+  const fileUrl = (page: number) =>
+    service.fileUrl({ userId: USER, documentId: DOCUMENT, db, page });
   return {
     run,
     replace,
     retry,
     remove,
+    fileUrl,
     calls,
     documents,
     storage,
@@ -369,5 +377,23 @@ describe("titleFromFilename", () => {
     ["a".repeat(254) + "\u{1F600}.pdf", "a".repeat(254)],
   ])("%j", (filename, title) => {
     expect(titleFromFilename(filename)).toBe(title);
+  });
+});
+
+describe("fileUrl", () => {
+  it("links to the page of the active version for five minutes", async () => {
+    const { fileUrl, documents, storage } = setup();
+    await expect(fileUrl(7)).resolves.toBe("https://files/v1.pdf?token=t#page=7");
+    expect(documents.findActiveFile).toHaveBeenCalledWith(db, {
+      userId: USER,
+      documentId: DOCUMENT,
+    });
+    expect(storage.signedUrl).toHaveBeenCalledWith("v1.pdf", 300);
+  });
+
+  it("signs nothing when the user has no such file", async () => {
+    const { fileUrl, storage } = setup({ activeFile: null });
+    await expect(fileUrl(1)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(storage.signedUrl).not.toHaveBeenCalled();
   });
 });
