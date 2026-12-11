@@ -11,6 +11,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { Chat } from "@/components/workspace/chat";
 import { Library } from "@/components/workspace/library";
 import { ApiError } from "@/lib/api-response";
 import { statusChanges, useDocuments } from "@/lib/documents";
@@ -89,7 +90,9 @@ function Panes({ userId, email }: { userId: string; email: string }) {
         <aside aria-label="Documents" className="hidden w-72 shrink-0 border-r md:flex">
           {library}
         </aside>
-        <main className="flex min-w-0 flex-1 flex-col" />
+        <main className="flex min-w-0 flex-1 flex-col">
+          <Chat />
+        </main>
         <aside aria-label="Sources" className="hidden w-80 shrink-0 border-l lg:flex">
           {sources}
         </aside>
