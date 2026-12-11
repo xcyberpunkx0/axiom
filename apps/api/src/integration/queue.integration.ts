@@ -87,7 +87,7 @@ describe("queue settings (real database)", () => {
       retryLimit: 3,
       retryBackoff: true,
       heartbeatSeconds: 60,
-      expireInSeconds: 3600,
+      expireInSeconds: 14_400,
       deadLetter: QUEUES.ingestVersionFailed,
     });
     expect(await boss.getQueue(QUEUES.deleteStorageObjects)).not.toBeNull();

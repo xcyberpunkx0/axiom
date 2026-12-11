@@ -58,3 +58,18 @@ export class AppError extends Error {
     return new AppError("INTERNAL", message);
   }
 }
+
+export type IngestionErrorCode =
+  "UNREADABLE_PDF" | "NO_CONTENT" | "VISION_TRUNCATED" | "VISION_REFUSED";
+
+/** A document that cannot be ingested: running the job again would not help. */
+export class IngestionError extends Error {
+  override name = "IngestionError";
+
+  constructor(
+    readonly code: IngestionErrorCode,
+    options?: ErrorOptions,
+  ) {
+    super(code, options);
+  }
+}

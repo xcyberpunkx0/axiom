@@ -11,15 +11,17 @@ export const QUEUES = {
 const RETRY = { retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600 };
 
 // Order matters: a dead-letter queue must exist before the queue that points at it.
-const QUEUE_OPTIONS = {
+export const QUEUE_OPTIONS = {
   // Receives jobs whose retries ran out, including when the worker crashed mid-job.
   [QUEUES.ingestVersionFailed]: RETRY,
   [QUEUES.ingestVersion]: {
     ...RETRY,
     deadLetter: QUEUES.ingestVersionFailed,
-    // The heartbeat catches a dead worker within a minute; the hour is only a ceiling.
+    // The heartbeat catches a dead worker within a minute. The time limit only has to
+    // outlast the slowest honest run: two documents with the most vision pages allowed,
+    // sharing the vision limiter, with every call timing out until its last retry.
     heartbeatSeconds: 60,
-    expireInSeconds: 60 * 60,
+    expireInSeconds: 4 * 60 * 60,
   },
   [QUEUES.deleteStorageObjects]: RETRY,
 };
