@@ -480,7 +480,13 @@ describe("replace and delete (real Supabase)", () => {
     await removeQueuedFiles(a.id);
     expect(await storedFiles(a.id)).toEqual([`${a.id}/${v1.id}/${v2.activeVersion?.id}.pdf`]);
 
-    const res = await get(a, `/${v1.id}/file?page=2`);
+    const open = (versionId = "") => get(a, `/${v1.id}/file?page=2&versionId=${versionId}`);
+    // A citation of version 1 must never open version 2.
+    const replaced = await open(v1.activeVersion?.id);
+    expect(replaced.status).toBe(410);
+    expect(replaced.body.error.code).toBe("SOURCE_REPLACED");
+
+    const res = await open(v2.activeVersion?.id);
     expect(res.status).toBe(200);
     const { url } = DocumentFileResponse.parse(res.body);
     expect(new URL(url).hash).toBe("#page=2");
@@ -495,7 +501,8 @@ describe("replace and delete (real Supabase)", () => {
     // Gone at once, although the file waits for the worker.
     expect((await get(a, `/${v1.id}`)).status).toBe(404);
     expect((await get(a, "")).body).toEqual({ documents: [] });
-    expect((await get(a, `/${v1.id}/file`)).status).toBe(404);
+    const cited = `versionId=${v2.activeVersion?.id}`;
+    expect((await get(a, `/${v1.id}/file?${cited}`)).status).toBe(404);
     expect(await ask(a)).toMatchObject({
       status: "insufficient_evidence",
       reason: "no_relevant_sources",
@@ -574,7 +581,7 @@ describe("another user's document (real Supabase)", () => {
       (id) => post(other, file, "Handbook.pdf", `/${id}/versions`),
       (id) => retry(other, id),
       (id) => remove(other, id),
-      (id) => get(other, `/${id}/file?page=1`),
+      (id) => get(other, `/${id}/file?versionId=${document.activeVersion?.id}`),
     ];
     for (const route of routes) {
       const replies = [await route(document.id), await route(randomUUID())];

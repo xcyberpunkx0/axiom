@@ -6,6 +6,7 @@ const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  SOURCE_REPLACED: 410,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_FILE: 415,
   LIMIT_EXCEEDED: 422,
@@ -42,6 +43,9 @@ export class AppError extends Error {
   }
   static conflict(message = "Not possible right now") {
     return new AppError("CONFLICT", message);
+  }
+  static sourceReplaced(message = "This source has been replaced.") {
+    return new AppError("SOURCE_REPLACED", message);
   }
   static payloadTooLarge(message = "Request body too large") {
     return new AppError("PAYLOAD_TOO_LARGE", message);

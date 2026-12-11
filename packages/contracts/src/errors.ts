@@ -8,6 +8,8 @@ export const ErrorCode = z.enum([
   "NOT_FOUND",
   // The resource is in a state that does not allow this right now.
   "CONFLICT",
+  // A citation points at a version that is no longer the active one.
+  "SOURCE_REPLACED",
   "PAYLOAD_TOO_LARGE",
   "UNSUPPORTED_FILE",
   "LIMIT_EXCEEDED",

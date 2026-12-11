@@ -102,20 +102,35 @@ export async function findDocument(
   return data ? toDocumentDto(DocumentRow.parse(data)) : null;
 }
 
-/** The file of the version that answers come from. Null when the user has no such document, or none is ready. */
+const FileRow = z.object({
+  document_versions: z.array(z.object({ storage_path: z.string() })).max(1),
+});
+
+export type ActiveFile =
+  | { kind: "found"; path: string }
+  // Also when the document belongs to someone else.
+  | { kind: "no-document" }
+  | { kind: "not-active" };
+
+/** The file of exactly this version, if it is still the one that answers come from. */
 export async function findActiveFile(
   db: SupabaseClient,
-  { userId, documentId }: OwnedDocument,
-): Promise<string | null> {
+  { userId, documentId, versionId }: OwnedDocument & { versionId: string },
+): Promise<ActiveFile> {
   const { data, error } = await db
-    .from("document_versions")
-    .select("storage_path")
+    .from("documents")
+    .select("document_versions (storage_path)")
     .eq("user_id", userId)
-    .eq("document_id", documentId)
-    .eq("is_active", true)
+    .eq("id", documentId)
+    // These filter the embedded versions: the document comes back even if none match.
+    .eq("document_versions.id", versionId)
+    .eq("document_versions.is_active", true)
+    .eq("document_versions.status", "ready")
     .maybeSingle();
   if (error) throw new Error(`file read failed (${error.code})`);
-  return data ? z.object({ storage_path: z.string() }).parse(data).storage_path : null;
+  if (!data) return { kind: "no-document" };
+  const version = FileRow.parse(data).document_versions[0];
+  return version ? { kind: "found", path: version.storage_path } : { kind: "not-active" };
 }
 
 /** The same file under the same title, for the same user. */

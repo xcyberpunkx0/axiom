@@ -11,6 +11,7 @@ import { createCaptureLogger, noChat, noDocuments, validEnvSource } from "../tes
 // in integration/documents.integration.ts.
 
 const USER = "00000000-0000-4000-8000-00000000000a";
+const VERSION = "00000000-0000-4000-8000-00000000000b";
 const MEGABYTE = 1024 * 1024;
 
 function setup() {
@@ -189,7 +190,8 @@ describe("GET /api/v1/documents/:id", () => {
 });
 
 describe("GET /api/v1/documents/:id/file", () => {
-  const file = (app: ReturnType<typeof setup>["app"], path = `${USER}/file`) =>
+  const FILE = `${USER}/file?versionId=${VERSION}`;
+  const file = (app: ReturnType<typeof setup>["app"], path = FILE) =>
     request(app).get(`/api/v1/documents/${path}`).set("Authorization", "Bearer token");
 
   it("needs a token", async () => {
@@ -199,11 +201,16 @@ describe("GET /api/v1/documents/:id/file", () => {
 
   it("returns a link that is neither cached nor logged", async () => {
     const { app, fileUrl, text } = setup();
-    const res = await file(app, `${USER}/file?page=7`);
+    const res = await file(app, `${FILE}&page=7`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ url: "https://files/secret-link" });
     expect(res.headers["cache-control"]).toBe("no-store");
-    expect(fileUrl.mock.calls[0]?.[0]).toMatchObject({ userId: USER, documentId: USER, page: 7 });
+    expect(fileUrl.mock.calls[0]?.[0]).toMatchObject({
+      userId: USER,
+      documentId: USER,
+      versionId: VERSION,
+      page: 7,
+    });
     expect(text()).not.toContain("secret-link");
   });
 
@@ -215,13 +222,28 @@ describe("GET /api/v1/documents/:id/file", () => {
 
   it.each(["0", "-1", "1.5", "x", "", "1&page=2"])("rejects page=%s", async (page) => {
     const { app, fileUrl } = setup();
-    expectEnvelope(await file(app, `${USER}/file?page=${page}`), 400, "VALIDATION_FAILED");
+    expectEnvelope(await file(app, `${FILE}&page=${page}`), 400, "VALIDATION_FAILED");
     expect(fileUrl).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "?page=1", "?versionId=2", `?versionId=${VERSION}&versionId=${USER}`])(
+    "needs one version: %j",
+    async (query) => {
+      const { app, fileUrl } = setup();
+      expectEnvelope(await file(app, `${USER}/file${query}`), 400, "VALIDATION_FAILED");
+      expect(fileUrl).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns 410 when the cited version has been replaced", async () => {
+    const { app, fileUrl } = setup();
+    fileUrl.mockRejectedValueOnce(AppError.sourceReplaced());
+    expectEnvelope(await file(app), 410, "SOURCE_REPLACED");
   });
 
   it("returns 404 for an id that is not a UUID", async () => {
     const { app, fileUrl } = setup();
-    const res = await file(app, "nope/file");
+    const res = await file(app, `nope/file?versionId=${VERSION}`);
     expectEnvelope(res, 404, "NOT_FOUND");
     expect(res.body.error.message).toBe("Document not found");
     expect(fileUrl).not.toHaveBeenCalled();

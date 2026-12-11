@@ -117,7 +117,7 @@ Read CLAUDE.md and docs/architecture.md section 5. Phase 5 (Lifecycle). Plan fir
 2. POST /api/v1/documents/:id/retry: re-queue a failed version. No restore.
 3. DELETE /api/v1/documents/:id: one transaction deletes the document and enqueues delete-storage-objects for all its version paths on the same connection. 204. 404 if not owned.
 4. delete-storage-objects worker with retries.
-5. GET /api/v1/documents/:id/file?page= returns a short-lived signed URL after an ownership check.
+5. GET /api/v1/documents/:id/file?versionId=&page= returns a short-lived signed URL after an ownership check.
 6. Integration tests: replace while asking (document excluded), v1 "15 days" → v2 "22 days", delete then search returns nothing, late worker after delete is terminal.
 
 Show real output, propose commits, wait.

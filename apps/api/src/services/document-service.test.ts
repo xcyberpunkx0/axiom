@@ -7,6 +7,8 @@ import type { Transaction } from "../infrastructure/db";
 import { createCaptureLogger, createPdf } from "../testing";
 import { createDocumentService, titleFromFilename, type DocumentDeps } from "./document-service";
 
+type ActiveFile = Awaited<ReturnType<DocumentDeps["documents"]["findActiveFile"]>>;
+
 const USER = "00000000-0000-4000-8000-00000000000a";
 const EXISTING = "00000000-0000-4000-8000-0000000000ee";
 const DOCUMENT = "00000000-0000-4000-8000-0000000000dd";
@@ -37,7 +39,7 @@ function setup({
   status = "ready" as DocumentStatus | null,
   failedVersion = VERSION as string | null,
   failedPaths = [] as string[],
-  activeFile = "v1.pdf" as string | null,
+  file = { kind: "found", path: "v1.pdf" } as ActiveFile,
   failAt = "",
   removeFails = false,
 } = {}) {
@@ -71,7 +73,7 @@ function setup({
       step("delete");
       return ["v1.pdf", "v2.pdf"];
     }),
-    findActiveFile: vi.fn<DocumentDeps["documents"]["findActiveFile"]>(async () => activeFile),
+    findActiveFile: vi.fn<DocumentDeps["documents"]["findActiveFile"]>(async () => file),
     markPending: vi.fn<DocumentDeps["documents"]["markPending"]>(async () => step("mark")),
   };
   const storage = {
@@ -114,7 +116,7 @@ function setup({
   const retry = () => service.retry({ userId: USER, documentId: DOCUMENT });
   const remove = () => service.remove({ userId: USER, documentId: DOCUMENT });
   const fileUrl = (page: number) =>
-    service.fileUrl({ userId: USER, documentId: DOCUMENT, db, page });
+    service.fileUrl({ userId: USER, documentId: DOCUMENT, versionId: VERSION, db, page });
   return {
     run,
     replace,
@@ -387,13 +389,17 @@ describe("fileUrl", () => {
     expect(documents.findActiveFile).toHaveBeenCalledWith(db, {
       userId: USER,
       documentId: DOCUMENT,
+      versionId: VERSION,
     });
     expect(storage.signedUrl).toHaveBeenCalledWith("v1.pdf", 300);
   });
 
-  it("signs nothing when the user has no such file", async () => {
-    const { fileUrl, storage } = setup({ activeFile: null });
-    await expect(fileUrl(1)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  it.each<[string, ActiveFile]>([
+    ["NOT_FOUND", { kind: "no-document" }],
+    ["SOURCE_REPLACED", { kind: "not-active" }],
+  ])("signs nothing: %s", async (code, file) => {
+    const { fileUrl, storage } = setup({ file });
+    await expect(fileUrl(1)).rejects.toMatchObject({ code });
     expect(storage.signedUrl).not.toHaveBeenCalled();
   });
 });

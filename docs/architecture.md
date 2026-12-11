@@ -94,7 +94,7 @@ After activation or a final failure the user can:
 
 `delete-storage-objects` removes each file; one failure does not stop the others, and the job is retried as a whole, because removing a file twice is safe.
 
-`GET /:id/file?page=N` returns `{ url }`, a link to the active version's file that works for 5 minutes and opens at page N. It is JSON rather than a redirect because a plain link cannot carry the access token. A citation from an older version opens the current file.
+`GET /:id/file?versionId=V&page=N` returns `{ url }`, a link to that version's file that works for 5 minutes and opens at page N. It is JSON rather than a redirect because a plain link cannot carry the access token. If version V is no longer the active one, the answer is 410 `SOURCE_REPLACED`: a citation never opens a different version's file.
 
 ## 6. Question answering pipeline
 
@@ -147,19 +147,19 @@ export const GroundedAnswer = z
 
 ## 7. API
 
-| Method | Path                               | Notes                                                         |
-| ------ | ---------------------------------- | ------------------------------------------------------------- |
-| GET    | `/health`                          | liveness                                                      |
-| GET    | `/api/v1/documents`                | list with status and active version                           |
-| POST   | `/api/v1/documents`                | upload, 202                                                   |
-| GET    | `/api/v1/documents/:id`            | 404 if not owned                                              |
-| POST   | `/api/v1/documents/:id/versions`   | upload replacement, 202                                       |
-| POST   | `/api/v1/documents/:id/retry`      | re-queue failed version                                       |
-| DELETE | `/api/v1/documents/:id`            | 204                                                           |
-| GET    | `/api/v1/documents/:id/file?page=` | `{ url }`, signed, 5 minutes                                  |
-| GET    | `/api/v1/workspace/revision`       | polled by the UI                                              |
-| POST   | `/api/v1/chat`                     | SSE                                                           |
-| DELETE | `/api/v1/account`                  | P1: enqueue cleanup of all files, delete auth user (cascades) |
+| Method | Path                                          | Notes                                                           |
+| ------ | --------------------------------------------- | --------------------------------------------------------------- |
+| GET    | `/health`                                     | liveness                                                        |
+| GET    | `/api/v1/documents`                           | list with status and active version                             |
+| POST   | `/api/v1/documents`                           | upload, 202                                                     |
+| GET    | `/api/v1/documents/:id`                       | 404 if not owned                                                |
+| POST   | `/api/v1/documents/:id/versions`              | upload replacement, 202                                         |
+| POST   | `/api/v1/documents/:id/retry`                 | re-queue failed version                                         |
+| DELETE | `/api/v1/documents/:id`                       | 204                                                             |
+| GET    | `/api/v1/documents/:id/file?versionId=&page=` | `{ url }`, signed, 5 minutes; 410 once that version is replaced |
+| GET    | `/api/v1/workspace/revision`                  | polled by the UI                                                |
+| POST   | `/api/v1/chat`                                | SSE                                                             |
+| DELETE | `/api/v1/account`                             | P1: enqueue cleanup of all files, delete auth user (cascades)   |
 
 ## 8. Limits and config
 

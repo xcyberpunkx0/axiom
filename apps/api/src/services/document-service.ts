@@ -27,6 +27,8 @@ export interface ReplaceInput extends documentRepository.OwnedDocument {
 }
 
 export interface FileUrlInput extends documentRepository.OwnedDocument {
+  /** The version the caller's citation is from. */
+  versionId: string;
   /** The caller's own client, so the ownership check runs under RLS. */
   db: SupabaseClient;
   page: number;
@@ -42,7 +44,7 @@ export interface DocumentService {
   retry(owner: documentRepository.OwnedDocument): Promise<void>;
   /** Deletes the document now, and its files soon after. */
   remove(owner: documentRepository.OwnedDocument): Promise<void>;
-  /** A short-lived link to the original PDF, open at the page. */
+  /** A short-lived link to that version's PDF, open at the page. Fails once it has been replaced. */
   fileUrl(input: FileUrlInput): Promise<string>;
 }
 
@@ -230,10 +232,11 @@ export function createDocumentService(deps: DocumentDeps): DocumentService {
       });
     },
 
-    async fileUrl({ userId, documentId, db, page }) {
-      const path = await documents.findActiveFile(db, { userId, documentId });
-      if (!path) throw AppError.notFound("Document not found");
-      return `${await storage.signedUrl(path, FILE_URL_SECONDS)}#page=${page}`;
+    async fileUrl({ userId, documentId, versionId, db, page }) {
+      const file = await documents.findActiveFile(db, { userId, documentId, versionId });
+      if (file.kind === "no-document") throw AppError.notFound("Document not found");
+      if (file.kind === "not-active") throw AppError.sourceReplaced();
+      return `${await storage.signedUrl(file.path, FILE_URL_SECONDS)}#page=${page}`;
     },
   };
 }

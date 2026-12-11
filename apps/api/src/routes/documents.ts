@@ -29,7 +29,10 @@ function receiveFile(maxSizeMb: number): RequestHandler {
   };
 }
 
-const FileQuery = z.object({ page: z.coerce.number().int().min(1).default(1) });
+const FileQuery = z.object({
+  versionId: z.uuid(),
+  page: z.coerce.number().int().min(1).default(1),
+});
 
 export function documentsRouter({
   env,
@@ -84,9 +87,13 @@ export function documentsRouter({
     const { userId, accessToken } = getAuth(req);
     const documentId = parseDocumentId(req.params.id);
     const query = FileQuery.safeParse(req.query);
-    if (!query.success) throw AppError.validationFailed("`page` must be a whole number from 1.");
+    if (!query.success) {
+      throw AppError.validationFailed(
+        "`versionId` must be a version id, and `page` a whole number from 1.",
+      );
+    }
     const db = createUserClient(env, accessToken);
-    const url = await documents.fileUrl({ userId, documentId, db, page: query.data.page });
+    const url = await documents.fileUrl({ userId, documentId, db, ...query.data });
     res.set("Cache-Control", "no-store").json({ url } satisfies DocumentFileResponse);
   });
 
