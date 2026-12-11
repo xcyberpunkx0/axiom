@@ -195,6 +195,7 @@ Word/Excel/PowerPoint (PDF covers the brief; MarkItDown sidecar behind `Document
 5. Large PDFs (300 pages) cost and latency; capped by limits.
 6. Prompt injection can still bias wording within verified quotes; no tools limits the blast radius.
 7. Storage cleanup is eventually consistent (retrying job). Uploads are stored before their database rows, so a crash between the two leaves an orphan file: private and unreachable through the app, but still stored. If the connection drops during the commit itself, the cleanup can instead remove the file of a document that was saved; its ingestion then fails and the user uploads again. A sweeper for orphan files is a v2 item.
+8. Two chunker limits. A table that continues on the next page without repeating its header row is indexed there without column names; guessing the header could attach the wrong label to a number. A single table row over about 2,000 tokens is cut, the one exception to "never split mid-row", because the embedding model could otherwise reject the whole document.
 
 ## 12. Build order (target: submit by Saturday afternoon)
 
