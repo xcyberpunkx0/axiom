@@ -10,12 +10,21 @@ Before every phase: start Claude Code in plan mode (Shift+Tab), paste the prompt
 | 2   | Auth + security | 3     | Sign up/in/out works, JWT middleware, user-scoped Supabase client, 404 policy, isolation test passes                       |
 | 3   | Ingestion       | 6     | Upload → parse → chunk → embed → activate works end to end; status polling; vision fallback; idempotent retries            |
 | 4   | RAG engine      | 6     | Follow-up rewrite, hybrid search, relevance gate, structured generation, quote verification, release check, SSE            |
-| 5   | Lifecycle       | 3     | Replace, restore, delete + storage cleanup, summaries and suggested questions                                              |
-| 6   | Frontend        | 5     | Library, chat, citation panel with PDF page, all status states, greyed stale answers                                       |
+| 5   | Lifecycle       | 3     | Replace, delete, storage cleanup consumer, signed file URL                                                                 |
+| 6   | Frontend        | 5     | Library, chat, citation panel linking to the original page, all status states, greyed stale answers                        |
 | 7   | Eval + deploy   | 4     | `pnpm eval` produces real numbers, `pnpm local` works, Vercel + Railway live, smoke test passes                            |
 | 8   | Submission      | 3     | README, `docs/ai-usage.md`, demo video, email reply sent                                                                   |
 
 If behind schedule, cut in this order: UI polish → summaries → vision fallback → restore flow. Never cut: isolation, verification, version correctness, deletion, deployment.
+
+## Scope cuts (2026-12-11, for the deadline)
+
+These override `docs/architecture.md` and `CLAUDE.md` wherever they still describe the cut features.
+
+- **No AI summaries or suggested questions.** The database columns stay and remain empty.
+- **No restore flow.** After a failed update, the user retries or deletes the document.
+- **No embedded PDF viewer.** A citation links to the original page through a signed URL.
+- **Minimal UI polish.**
 
 ---
 
@@ -105,12 +114,11 @@ Show real output, propose commits, wait.
 Read CLAUDE.md and docs/architecture.md section 5. Phase 5 (Lifecycle). Plan first.
 
 1. POST /api/v1/documents/:id/versions: set document updating, insert version N+1, enqueue ingestion.
-2. POST /api/v1/documents/:id/retry and /restore (restore after update_failed: delete the failed version, document back to ready).
+2. POST /api/v1/documents/:id/retry: re-queue a failed version. No restore.
 3. DELETE /api/v1/documents/:id: one transaction deletes the document and enqueues delete-storage-objects for all its version paths on the same connection. 204. 404 if not owned.
 4. delete-storage-objects worker with retries.
-5. summarize-version job after activation: structured { summary, suggestedQuestions[3] } from the first chunks and table chunks; failure must not affect document status.
-6. GET /api/v1/documents/:id/file?page= returns a short-lived signed URL after an ownership check.
-7. Integration tests: replace while asking (document excluded), v1 "15 days" → v2 "22 days", delete then search returns nothing, late worker after delete is terminal.
+5. GET /api/v1/documents/:id/file?page= returns a short-lived signed URL after an ownership check.
+6. Integration tests: replace while asking (document excluded), v1 "15 days" → v2 "22 days", delete then search returns nothing, late worker after delete is terminal.
 
 Show real output, propose commits, wait.
 ```
@@ -118,13 +126,13 @@ Show real output, propose commits, wait.
 ## Phase 6: Frontend
 
 ```
-Read CLAUDE.md and docs/architecture.md. Phase 6 (Frontend). Use the frontend-design approach: minimal, information-dense, professional (Linear/Vercel feel), teal accent, light and dark. Plan first.
+Read CLAUDE.md and docs/architecture.md. Phase 6 (Frontend). Use the frontend-design approach: minimal, information-dense, professional (Linear/Vercel feel), teal accent, light and dark. Minimal polish. Plan first.
 
 Install shadcn/ui and TanStack Query.
-1. /workspace three-pane layout: left document library (upload, status pill per state, version badge, "Upload new version", delete with confirmation, AI overview labelled "AI-generated, uncited"); centre chat; right citation panel.
+1. /workspace three-pane layout: left document library (upload, status pill per state, version badge, "Upload new version", retry, delete with confirmation); centre chat; right citation panel.
 2. Status polling with TanStack Query while anything is processing; poll workspace revision.
-3. Chat: suggested questions as chips, SSE progress messages, answer rendered as claims with citation chips, abstain states with their reason (not found vs updating), chat history in memory only (note in UI: "Chats aren't saved").
-4. Citation panel: document, version, page, verified excerpt, "AI-transcribed content. Verify against the original page." label for vision chunks, "View original page" via signed URL in an iframe/PDF viewer at that page.
+3. Chat: SSE progress messages, answer rendered as claims with citation chips, abstain states with their reason (not found vs updating), chat history in memory only (note in UI: "Chats aren't saved").
+4. Citation panel: document, version, page, verified excerpt, "AI-transcribed content. Verify against the original page." label for vision chunks, "View original page" link via signed URL (no embedded viewer). In an answer with unavailableDocuments, note that they weren't checked.
 5. When the revision changes, grey out answers whose cited versions are no longer active.
 6. Mobile: library and citation panel as drawers. Accessible: keyboard, focus, aria-live for status.
 

@@ -198,13 +198,14 @@ Word/Excel/PowerPoint (PDF covers the brief; MarkItDown sidecar behind `Document
 
    `blank` and `unreadable` are the model's own judgement: a page wrongly called blank is lost without a warning unless it has native text or a large image (vector drawings are not detected). On a partly unreadable page only the native text is searchable, so a table in an image on it is missing. The rules choosing vision pages are heuristics too: a table they miss is indexed as plain native text, headings in bold at body size are not recognised, and the image rule ignores clipping and tiling patterns.
 
-2. Quote verification proves a passage exists, not that it supports the claim; measured by eval, not guaranteed.
+2. Quote verification proves a passage exists, not that it supports the claim: the wording of a claim is never compared with its quote, so a claim can misstate a passage it quotes correctly. Accepted for v1; measured by eval, not guaranteed.
 3. External AI provider processes document content (`store: false` reduces but does not equal zero retention); disclosed in README.
 4. Relevance floor trades false refusals against wrong answers; tuned on a small eval set.
 5. Large PDFs (300 pages) cost and latency; capped by limits.
 6. Prompt injection can still bias wording within verified quotes; no tools limits the blast radius.
 7. Storage cleanup is eventually consistent (retrying job). Uploads are stored before their database rows, so a crash between the two leaves an orphan file: private and unreachable through the app, but still stored. If the connection drops during the commit itself, the cleanup can instead remove the file of a document that was saved; its ingestion then fails and the user uploads again. A sweeper for orphan files is a v2 item.
 8. Two chunker limits. A table that continues on the next page without repeating its header row is indexed there without column names; guessing the header could attach the wrong label to a number. A single table row over about 2,000 tokens is cut, the one exception to "never split mid-row", because the embedding model could otherwise reject the whole document.
+9. The relevance gate has a gap. Keyword search runs over `embedding_text`, whose breadcrumb contains the words "Document" and "Page" and the document's title, so a question using one of those words always has a keyword hit and is never stopped by the gate. Accepted for v1: it costs a model call that could have been saved, and the answer is still verified like any other.
 
 ## 12. Build order (target: submit by Saturday afternoon)
 
