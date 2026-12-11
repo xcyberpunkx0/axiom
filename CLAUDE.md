@@ -65,7 +65,7 @@ Run `pnpm typecheck && pnpm test` before declaring any task done.
 - Quote verification (`citation-validator.ts`): normalise, try an exact substring match, else token overlap ≥ 0.85 on the best window, **and every number/date/currency token in the quote must appear in the chunk**. The excerpt shown to the user is the matched span from `content`, never the model's text.
 - If any claim fails verification: regenerate once. If it fails again: abstain. Do not silently drop claims (that can flip meaning).
 - Before returning an answer, call `versions_still_active(cited_version_ids)`. If false, discard the answer and say the documents changed.
-- Follow-up questions are rewritten into standalone questions for retrieval only. Previous assistant answers are **never** evidence.
+- Follow-up questions are rewritten into standalone questions. The rewritten question is used for retrieval and passed to the answering model alongside the original question. History itself **never** reaches the answering call and is **never** evidence.
 - Summaries and suggested questions are AI-generated and uncited: label them as such in the UI, and never feed them back as evidence.
 - Distinguish "not in your documents" from "document is updating/failed": the abstain message must say which.
 
