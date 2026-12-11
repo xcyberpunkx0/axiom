@@ -17,11 +17,26 @@ export type VersionStatus = z.infer<typeof VersionStatus>;
 export const ExtractionMethod = z.enum(["native", "vision"]);
 export type ExtractionMethod = z.infer<typeof ExtractionMethod>;
 
+/** Problems that left a version usable but incomplete. A failed version has an errorCode instead. */
+export const VersionWarning = z.enum([
+  "VISION_PAGE_LIMIT_REACHED",
+  // Some pages were skipped.
+  "UNREADABLE_PAGES",
+  // Some pages were indexed from their text layer alone; tables or images on them are missing.
+  "PARTIALLY_UNREADABLE",
+]);
+export type VersionWarning = z.infer<typeof VersionWarning>;
+
 export const VersionDto = z.object({
   id: z.uuid(),
   versionNumber: z.int().positive(),
   status: VersionStatus,
   pageCount: z.int().positive().nullable(),
+  // Null until the version has been parsed.
+  indexedPageCount: z.int().nonnegative().nullable(),
+  visionPageCount: z.int().nonnegative().nullable(),
+  skippedPageCount: z.int().nonnegative().nullable(),
+  warnings: z.array(VersionWarning).nullable(),
   errorCode: z.string().nullable(),
   // AI-generated and uncited: shown with a label, never used as evidence.
   summary: z.string().nullable(),

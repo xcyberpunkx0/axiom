@@ -120,6 +120,24 @@ values ('d1000000-0000-0000-0000-00000000000d','dd000000-0000-0000-0000-00000000
 select 'T26 service_role inserts and activates: ' || (activate_document_version('d1000000-0000-0000-0000-00000000000d') is null);
 update documents set title = 'Svc renamed' where id = 'dd000000-0000-0000-0000-00000000000d';
 select 'T27 service_role updates: ' || (title = 'Svc renamed') from documents where id = 'dd000000-0000-0000-0000-00000000000d';
+
+-- Page stats: null until parsed, written by the worker, never negative
+select 'T29 page stats start null: ' || (num_nonnulls(indexed_page_count, vision_page_count, skipped_page_count, warnings) = 0)
+from document_versions where id = 'd1000000-0000-0000-0000-00000000000d';
+update document_versions set indexed_page_count = 2, vision_page_count = 3, skipped_page_count = 1, warnings = array['UNREADABLE_PAGES']
+where id = 'd1000000-0000-0000-0000-00000000000d';
+select 'T30 service_role writes page stats: ' || (indexed_page_count = 2 and vision_page_count = 3 and skipped_page_count = 1 and warnings = array['UNREADABLE_PAGES'])
+from document_versions where id = 'd1000000-0000-0000-0000-00000000000d';
+do $$
+declare col text; rejected int := 0;
+begin
+  foreach col in array array['indexed_page_count', 'vision_page_count', 'skipped_page_count'] loop
+    begin execute format('update document_versions set %I = -1', col);
+    exception when check_violation then rejected := rejected + 1; end;
+  end loop;
+  raise notice 'T31 negative page stats rejected: %', (rejected = 3)::text;
+end $$;
+
 delete from documents where id = 'dd000000-0000-0000-0000-00000000000d';
 select 'T28 service_role delete cascades: ' || ((select count(*) from document_versions where user_id = 'dddddddd-0000-0000-0000-000000000004')
   + (select count(*) from document_chunks where user_id = 'dddddddd-0000-0000-0000-000000000004') = 0);

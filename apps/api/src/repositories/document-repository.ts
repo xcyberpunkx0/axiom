@@ -1,4 +1,10 @@
-import { DocumentStatus, VersionStatus, type DocumentDto, type VersionDto } from "@axiom/contracts";
+import {
+  DocumentStatus,
+  VersionStatus,
+  VersionWarning,
+  type DocumentDto,
+  type VersionDto,
+} from "@axiom/contracts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Transaction } from "../infrastructure/db";
@@ -9,6 +15,10 @@ const VersionRow = z.object({
   status: VersionStatus,
   is_active: z.boolean(),
   page_count: z.number().nullable(),
+  indexed_page_count: z.number().nullable(),
+  vision_page_count: z.number().nullable(),
+  skipped_page_count: z.number().nullable(),
+  warnings: z.array(VersionWarning).nullable(),
   error_code: z.string().nullable(),
   summary: z.string().nullable(),
   suggested_questions: z.array(z.string()).nullable(),
@@ -27,8 +37,9 @@ const DocumentRow = z.object({
 type DocumentRow = z.infer<typeof DocumentRow>;
 
 const DOCUMENT_COLUMNS = `id, title, status, created_at, updated_at,
-  document_versions (id, version_number, status, is_active, page_count, error_code, summary,
-    suggested_questions, created_at)`;
+  document_versions (id, version_number, status, is_active, page_count, indexed_page_count,
+    vision_page_count, skipped_page_count, warnings, error_code, summary, suggested_questions,
+    created_at)`;
 
 function toVersionDto(row: VersionRow): VersionDto {
   return {
@@ -36,6 +47,10 @@ function toVersionDto(row: VersionRow): VersionDto {
     versionNumber: row.version_number,
     status: row.status,
     pageCount: row.page_count,
+    indexedPageCount: row.indexed_page_count,
+    visionPageCount: row.vision_page_count,
+    skippedPageCount: row.skipped_page_count,
+    warnings: row.warnings,
     errorCode: row.error_code,
     summary: row.summary,
     suggestedQuestions: row.suggested_questions,

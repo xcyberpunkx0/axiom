@@ -8,7 +8,7 @@ set -euo pipefail
 : "${TEST_DATABASE_URL:?TEST_DATABASE_URL must be set (see .env.example)}"
 
 cd "$(dirname "$0")/.."
-EXPECTED=30
+EXPECTED=33
 
 files=(-f supabase/tests/supabase_stub.sql)
 for migration in supabase/migrations/*.sql; do files+=(-f "$migration"); done
