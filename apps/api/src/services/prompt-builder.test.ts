@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Source } from "./citation-validator";
-import { buildAnswerInput, buildRewriteInput } from "./prompt-builder";
+import { ANSWER_INSTRUCTIONS, buildAnswerInput, buildRewriteInput } from "./prompt-builder";
 
 function source(overrides: Partial<Source> = {}): Source {
   return {
@@ -89,4 +89,8 @@ it("buildRewriteInput gives the conversation in order, then the follow-up", () =
   const positions = ["Q1", "A1", "Q2", "A2", "And managers?"].map((part) => input.indexOf(part));
   expect(positions).not.toContain(-1);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));
+});
+
+it("tells the model that a source can answer a question asked in other words", () => {
+  expect(ANSWER_INSTRUCTIONS).toContain("other words than the sources");
 });
