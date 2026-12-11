@@ -163,6 +163,21 @@ describe("POST /api/v1/documents/:id/retry", () => {
   });
 });
 
+describe("DELETE /api/v1/documents/:id", () => {
+  it("needs a token", async () => {
+    const res = await request(setup().app).delete(`/api/v1/documents/${USER}`);
+    expectEnvelope(res, 401, "UNAUTHENTICATED");
+  });
+
+  it("returns 404 for an id that is not a UUID", async () => {
+    const res = await request(setup().app)
+      .delete("/api/v1/documents/nope")
+      .set("Authorization", "Bearer token");
+    expectEnvelope(res, 404, "NOT_FOUND");
+    expect(res.body.error.message).toBe("Document not found");
+  });
+});
+
 describe("GET /api/v1/documents/:id", () => {
   it("returns 404 for an id that is not a UUID", async () => {
     const res = await request(setup().app)

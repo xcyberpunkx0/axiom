@@ -66,6 +66,10 @@ function setup({
       step("requeue");
       return failedVersion;
     }),
+    deleteDocument: vi.fn<DocumentDeps["documents"]["deleteDocument"]>(async () => {
+      step("delete");
+      return ["v1.pdf", "v2.pdf"];
+    }),
     markPending: vi.fn<DocumentDeps["documents"]["markPending"]>(async () => step("mark")),
   };
   const storage = {
@@ -103,10 +107,12 @@ function setup({
     service.upload({ userId: USER, db, filename, file });
   const replace = (file: Buffer) => service.replace({ userId: USER, documentId: DOCUMENT, file });
   const retry = () => service.retry({ userId: USER, documentId: DOCUMENT });
+  const remove = () => service.remove({ userId: USER, documentId: DOCUMENT });
   return {
     run,
     replace,
     retry,
+    remove,
     calls,
     documents,
     storage,
@@ -314,6 +320,38 @@ describe("retry", () => {
     await expect(retry()).rejects.toMatchObject({ code: "CONFLICT" });
     expect(calls).toEqual(["begin", "lock", "requeue", "rollback"]);
   });
+});
+
+describe("remove", () => {
+  it.each<DocumentStatus>(["ready", "processing", "updating", "failed", "update_failed"])(
+    "deletes a %s document and queues all its files for removal",
+    async (status) => {
+      const t = setup({ status });
+      await t.remove();
+
+      expect(t.calls).toEqual(["begin", "lock", "delete", "enqueue removal", "commit"]);
+      const owner = { userId: USER, documentId: DOCUMENT };
+      expect(t.documents.lockDocument).toHaveBeenCalledWith(tx, owner);
+      expect(t.documents.deleteDocument).toHaveBeenCalledWith(tx, owner);
+      expect(t.enqueueFileRemoval).toHaveBeenCalledExactlyOnceWith(tx, ["v1.pdf", "v2.pdf"]);
+    },
+  );
+
+  it("reports someone else's document, or a deleted one, as not found", async () => {
+    const { remove, calls } = setup({ status: null });
+    await expect(remove()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(calls).toEqual(["begin", "lock", "rollback"]);
+  });
+
+  it.each(["delete", "enqueue removal", "commit"])(
+    "touches no file when %s fails",
+    async (failAt) => {
+      const { remove, calls, storage } = setup({ failAt });
+      await expect(remove()).rejects.toThrow(`${failAt} failed`);
+      expect(calls.at(-1)).toBe("rollback");
+      expect(storage.remove).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("titleFromFilename", () => {

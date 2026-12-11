@@ -23,6 +23,7 @@ export const noDocuments: DocumentService = {
   upload: unexpected,
   replace: unexpected,
   retry: unexpected,
+  remove: unexpected,
 };
 
 /** For apps whose test never chats. */

@@ -97,5 +97,13 @@ export function documentsRouter({
     res.status(202).json(await getOwned(db, userId, documentId));
   });
 
+  router.delete("/documents/:id", auth, async (req: Request, res: Response) => {
+    const { userId, accessToken } = getAuth(req);
+    const db = createUserClient(env, accessToken);
+    const { id: documentId } = await getOwned(db, userId, req.params.id);
+    await documents.remove({ userId, documentId });
+    res.status(204).end();
+  });
+
   return router;
 }

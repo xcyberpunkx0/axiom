@@ -33,6 +33,8 @@ export interface DocumentService {
   replace(input: ReplaceInput): Promise<void>;
   /** Processes a failed version again. */
   retry(owner: documentRepository.OwnedDocument): Promise<void>;
+  /** Deletes the document now, and its files soon after. */
+  remove(owner: documentRepository.OwnedDocument): Promise<void>;
 }
 
 export interface DocumentDeps {
@@ -47,6 +49,7 @@ export interface DocumentDeps {
     | "insertVersion"
     | "deleteFailedVersions"
     | "requeueFailedVersion"
+    | "deleteDocument"
     | "markPending"
   >;
   storage: Pick<FileStorage, "upload" | "remove">;
@@ -206,6 +209,14 @@ export function createDocumentService(deps: DocumentDeps): DocumentService {
         if (!versionId) throw nothingToRetry();
         await documents.markPending(tx, owner);
         await enqueueIngestion(tx, { versionId, userId: owner.userId });
+      });
+    },
+
+    async remove(owner) {
+      await transaction(async (tx) => {
+        const status = await documents.lockDocument(tx, owner);
+        if (!status) throw AppError.notFound("Document not found");
+        await deps.enqueueFileRemoval(tx, await documents.deleteDocument(tx, owner));
       });
     },
   };

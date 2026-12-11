@@ -231,6 +231,13 @@ export async function lockDocument(
   return rows.length > 0 ? z.object({ status: DocumentStatus }).parse(rows[0]).status : null;
 }
 
+function storagePaths(rows: unknown[]): string[] {
+  return z
+    .array(z.object({ storage_path: z.string() }))
+    .parse(rows)
+    .map((row) => row.storage_path);
+}
+
 /** Deletes the versions that never worked. Returns their files. */
 export async function deleteFailedVersions(
   tx: Transaction,
@@ -242,10 +249,23 @@ export async function deleteFailedVersions(
       returning storage_path`,
     [documentId, userId],
   );
-  return z
-    .array(z.object({ storage_path: z.string() }))
-    .parse(rows)
-    .map((row) => row.storage_path);
+  return storagePaths(rows);
+}
+
+/** Deletes the document with all its versions and chunks. Returns its files. The caller holds its lock. */
+export async function deleteDocument(
+  tx: Transaction,
+  { userId, documentId }: OwnedDocument,
+): Promise<string[]> {
+  const { rows } = await tx.query(
+    "select storage_path from public.document_versions where document_id = $1 and user_id = $2",
+    [documentId, userId],
+  );
+  await tx.query("delete from public.documents where id = $1 and user_id = $2", [
+    documentId,
+    userId,
+  ]);
+  return storagePaths(rows);
 }
 
 /** Puts the newest version back in line, if it failed. Returns its id, or null. */
