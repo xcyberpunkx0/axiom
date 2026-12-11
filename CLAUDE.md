@@ -91,6 +91,7 @@ Run `pnpm typecheck && pnpm test` before declaring any task done.
 3. Propose the smallest maintainable change, then implement it **with tests**.
 4. Run typecheck, lint and tests. Show the actual output.
 5. Summarise what changed and any limitations.
+6. If a hook or safety check blocks a command, answer what it asks or stop and ask me. Never resend a blocked command unchanged. When a plan says stop and ask, stop.
 
 Never claim something works without running it. Never invent test results, benchmarks or eval numbers.
 

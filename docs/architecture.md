@@ -74,9 +74,18 @@ Source of truth: `supabase/migrations/20261210120000_init.sql`. Verified by `sup
 
    2. Chunk: split on headings and page boundaries, ~500 tokens, ~80 overlap for prose. Tables kept whole up to ~1,000 tokens, otherwise split by rows with the header repeated; rows serialised as `Header: value | …`. Build `embedding_text = "Document: {title} > {section path} > Page {n}\n" + content`.
    3. `embedding`: batch embed `embedding_text`. In one transaction: delete existing chunks for this version (idempotent retry), insert all chunks.
-   4. One transaction: `select activate_document_version($versionId)` → previous storage path; enqueue `delete-storage-objects` for it on the same connection (verify the pg-boss option for sending inside an external transaction against the installed version). Commit.
+   4. One transaction: `select activate_document_version($versionId)` → previous storage path; enqueue `delete-storage-objects` for it on the same connection. Commit.
    5. Enqueue `summarize-version` (non-blocking): structured output `{ summary, suggestedQuestions[3] }` from the first chunks and table chunks. Failure leaves the document usable.
-5. Failures: mark version `failed` with `error_code`; document → `failed` (first version) or `update_failed` (replacement). pg-boss retries transient errors (OpenAI 429/5xx) with backoff, 3 attempts. `no_data_found` = document deleted mid-run = terminal.
+5. Failures. A failed version gets status `failed` and an `error_code`; its document becomes `update_failed` if an earlier version is still active, otherwise `failed`.
+
+   | Failure                                                                                    | What happens                                                           |
+   | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+   | The document was deleted mid-run                                                           | The job ends normally, no retry                                        |
+   | Encrypted, unreadable or too long PDF, no usable content, request rejected by OpenAI (4xx) | Version fails now, no retry                                            |
+   | OpenAI 408/409/429/5xx or timeout, storage or database error, anything unknown             | pg-boss retries, up to 3 times with backoff (4 attempts)               |
+   | Retries used up, or the worker died                                                        | The `ingest-version-failed` queue fails the version with the last code |
+
+   A version that will be retried has no `error_code`. Whatever a job throws is stored by pg-boss in its job table, so it is only ever a code.
 
 Replacement: `POST /api/v1/documents/:id/versions` sets document `updating`, inserts version N+1, same pipeline. Restore after `update_failed`: delete the failed version, set document back to `ready` (previous version is still active).
 

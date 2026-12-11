@@ -16,13 +16,27 @@ $env:NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:54321"; $env:NEXT_PUBLIC_SUPABAS
 
 ## Database connections
 
-Local development and production share **one Supabase project**, so they also share its session
-pooler, which allows about 15 connections. Don't run local dev and the deployed app at full load at
-the same time.
+There is **one Supabase project** so far, and its session pooler allows about 15 connections.
+Production will use a separate project (Phase 7), so that local workers never pick up production
+jobs.
 
 Each process opens at most `DB_POOL_MAX` connections. Unset, the API uses 3 (it only adds jobs) and
 the worker 4, so one full copy of the app uses up to 7. Setting it in `apps/api/.env` applies to
 both processes.
+
+## The ingestion worker
+
+`pnpm dev` starts it next to the API; `pnpm --filter @axiom/api start:worker` runs the built one. It
+handles two documents at a time, and at most two of one user's. Follow a document in the log by
+its `versionId`: `ingestion stage` (parsing, embedding), then `version ready`, or `ingestion failed`
+with a code. `docs/architecture.md` section 5 lists which failures are retried.
+
+On start it asks OpenAI for its model list, and exits with code 1 if OpenAI rejects the key (401), so
+a bad key fails the deploy instead of the documents. If OpenAI cannot be reached, it logs a warning
+and starts anyway: jobs are retried.
+
+Every worker on one Supabase project takes jobs from the same queues. Stop the local one before
+`pnpm test:integration`, which expects its jobs to stay queued.
 
 ## Memory
 
