@@ -170,7 +170,7 @@ export const GroundedAnswer = z
 NEXT_PUBLIC_SUPABASE_URL=  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=  NEXT_PUBLIC_API_URL=
 SUPABASE_URL=  SUPABASE_PUBLISHABLE_KEY=  SUPABASE_SERVICE_ROLE_KEY=  DATABASE_URL=  # session pooler, port 5432
 OPENAI_API_KEY=  EMBEDDING_MODEL=text-embedding-3-small  GENERATION_MODEL=gpt-6-luna  VISION_MODEL=gpt-6-luna
-RELEVANCE_FLOOR=0.30   # starting point only; tune with pnpm eval
+RELEVANCE_FLOOR=0.55   # tuned with pnpm eval; see docs/evaluation.md
 ```
 
 Verify on day 1 that `GENERATION_MODEL` supports Structured Outputs and that `VISION_MODEL` accepts PDF file input; switch the env value if not.
