@@ -1,6 +1,13 @@
-import type { DocumentDto, DocumentStatus, VersionDto } from "@axiom/contracts";
+import type { Citation, DocumentDto, DocumentStatus, VersionDto } from "@axiom/contracts";
 import { describe, expect, it } from "vitest";
-import { failureMessage, fileProblem, isBusy, pagesNote, statusChanges } from "./documents";
+import {
+  failureMessage,
+  fileProblem,
+  isBusy,
+  isOutdated,
+  pagesNote,
+  statusChanges,
+} from "./documents";
 
 const version = (overrides: Partial<VersionDto> = {}): VersionDto => ({
   id: "11111111-1111-4111-8111-111111111111",
@@ -108,5 +115,43 @@ describe("statusChanges", () => {
 
   it("is silent when nothing changed", () => {
     expect(statusChanges([document()], [document()])).toBe("");
+  });
+});
+
+describe("isOutdated", () => {
+  const citation = (overrides: Partial<Citation> = {}): Citation => ({
+    n: 1,
+    documentId: document().id,
+    versionId: version().id,
+    documentTitle: "Handbook.pdf",
+    version: 1,
+    page: 4,
+    excerpt: "24 days of leave",
+    extractionMethod: "native",
+    ...overrides,
+  });
+  const replaced = version({ id: "33333333-3333-4333-8333-333333333333", versionNumber: 2 });
+
+  it("is current while the cited version is active and ready", () => {
+    expect(isOutdated([citation()], [document()])).toBe(false);
+  });
+
+  it.each<[string, DocumentDto[]]>([
+    ["the version was replaced", [document({ activeVersion: replaced })]],
+    ["a new version is processing", [document({ status: "updating" })]],
+    ["a new version failed", [document({ status: "update_failed" })]],
+    ["the document was deleted", []],
+  ])("is outdated when %s", (_, documents) => {
+    expect(isOutdated([citation()], documents)).toBe(true);
+  });
+
+  it("is outdated when one of several sources is", () => {
+    const other = document({ id: "44444444-4444-4444-8444-444444444444", activeVersion: replaced });
+    const both = [citation(), citation({ n: 2, documentId: other.id })];
+    expect(isOutdated(both, [document(), other])).toBe(true);
+  });
+
+  it("is current until the documents have loaded", () => {
+    expect(isOutdated([citation()], undefined)).toBe(false);
   });
 });

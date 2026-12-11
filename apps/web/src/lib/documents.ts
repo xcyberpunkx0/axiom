@@ -1,5 +1,6 @@
 import {
   DocumentListResponse,
+  type Citation,
   type DocumentDto,
   type DocumentStatus,
   type VersionDto,
@@ -67,4 +68,16 @@ export function statusChanges(before: DocumentDto[], after: DocumentDto[]): stri
     ...changed.map((d) => `${d.title}: ${STATUS_LABEL[d.status]}.`),
     ...deleted.map((d) => `${d.title}: Deleted.`),
   ].join(" ");
+}
+
+/**
+ * True once any cited version stops being searchable: the same rule as the database's
+ * `versions_still_active`. Unknown until the list has loaded.
+ */
+export function isOutdated(citations: Citation[], documents: DocumentDto[] | undefined): boolean {
+  if (!documents) return false;
+  return citations.some(({ documentId, versionId }) => {
+    const document = documents.find(({ id }) => id === documentId);
+    return document?.status !== "ready" || document.activeVersion?.id !== versionId;
+  });
 }

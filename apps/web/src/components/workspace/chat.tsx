@@ -8,12 +8,16 @@ import {
   type HistoryTurn,
   type UnavailableDocument,
 } from "@axiom/contracts";
+import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import { Check, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api-response";
 import { askQuestion } from "@/lib/chat";
+import { DOCUMENTS_KEY, isOutdated, useDocuments } from "@/lib/documents";
+import { citationChip } from "@/components/workspace/sources-panel";
 
 type Turn = {
   id: number;
@@ -38,6 +42,8 @@ export function Chat({ onCite }: { onCite?: (citations: Citation[], n: number) =
   const request = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const nextId = useRef(0);
+  const queryClient = useQueryClient();
+  const { data: documents } = useDocuments();
 
   const last = turns.at(-1);
   const running = !!last && !last.answer && !last.error;
@@ -46,13 +52,18 @@ export function Chat({ onCite }: { onCite?: (citations: Citation[], n: number) =
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => end.current?.scrollIntoView({ block: "end" }), [turns.length]);
 
+  // Greyed out once a cited version is no longer the one searched, so it can't be mistaken
+  // for a current answer, or carry an old fact into a follow-up as history.
+  const outdated = ({ answer }: Turn) =>
+    answer?.status === "answered" && isOutdated(answer.citations, documents);
+
   function update(id: number, change: (turn: Turn) => Partial<Turn>) {
     setTurns((all) => all.map((t) => (t.id === id ? { ...t, ...change(t) } : t)));
   }
 
   async function ask(question: string) {
     const id = nextId.current++;
-    const history = turns.flatMap(historyTurn);
+    const history = turns.filter((t) => !outdated(t)).flatMap(historyTurn);
     const controller = new AbortController();
     request.current = controller;
     setTurns((all) => [...all, { id, question, stages: [], answer: null, error: null }]);
@@ -64,6 +75,9 @@ export function Chat({ onCite }: { onCite?: (citations: Citation[], n: number) =
         signal: controller.signal,
         onStatus: (stage) => update(id, (t) => ({ stages: [...t.stages, stage] })),
       });
+      // The answer may cite a version activated since the list was fetched. Without a fresh
+      // list it would briefly look outdated.
+      await queryClient.invalidateQueries({ queryKey: DOCUMENTS_KEY });
       update(id, () => ({ answer }));
     } catch (err) {
       if (!controller.signal.aborted) update(id, () => ({ error: errorMessage(err) }));
@@ -98,14 +112,20 @@ export function Chat({ onCite }: { onCite?: (citations: Citation[], n: number) =
             <section key={turn.id} aria-label={turn.question} className="space-y-3">
               <p className="font-medium whitespace-pre-wrap">{turn.question}</p>
               {turn.answer?.status === "answered" && (
-                <Answer answer={turn.answer} onCite={onCite} />
+                <Answer answer={turn.answer} outdated={outdated(turn)} onCite={onCite} />
               )}
               {turn.answer?.status === "insufficient_evidence" && (
                 <p className="text-muted-foreground">{turn.answer.message}</p>
               )}
-              {turn.error && (
+              {(turn.error || outdated(turn)) && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-destructive">{turn.error}</p>
+                  {turn.error ? (
+                    <p className="text-destructive">{turn.error}</p>
+                  ) : (
+                    <p className="text-xs text-warning">
+                      The documents behind this answer have changed since.
+                    </p>
+                  )}
                   <Button
                     variant="outline"
                     size="xs"
@@ -150,16 +170,18 @@ export function Chat({ onCite }: { onCite?: (citations: Citation[], n: number) =
 
 function Answer({
   answer,
+  outdated,
   onCite,
 }: {
   answer: Answered;
+  outdated: boolean;
   onCite?: (citations: Citation[], n: number) => void;
 }) {
   const byNumber = new Map(answer.citations.map((c) => [c.n, c]));
   const unavailable = answer.unavailableDocuments ?? [];
 
   return (
-    <div className="space-y-2">
+    <div className={cn("space-y-2", outdated && "text-muted-foreground")}>
       <p className="leading-relaxed">
         {answer.claims.map((claim, i) => (
           <span key={i}>
@@ -176,7 +198,10 @@ function Answer({
                       : undefined
                   }
                   onClick={() => onCite?.(answer.citations, n)}
-                  className="mx-0.5 inline-flex h-4.5 min-w-4.5 -translate-y-px items-center justify-center rounded-sm bg-primary/10 px-1 align-middle text-[11px] font-medium text-primary tabular-nums outline-none hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
+                  className={cn(
+                    citationChip,
+                    "mx-0.5 -translate-y-px align-middle outline-none hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring",
+                  )}
                 >
                   {n}
                 </button>
