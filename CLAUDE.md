@@ -66,14 +66,13 @@ Run `pnpm typecheck && pnpm test` before declaring any task done.
 - If any claim fails verification: regenerate once. If it fails again: abstain. Do not silently drop claims (that can flip meaning).
 - Before returning an answer, call `versions_still_active(cited_version_ids)`. If false, discard the answer and say the documents changed.
 - Follow-up questions are rewritten into standalone questions. The rewritten question is used for retrieval and passed to the answering model alongside the original question. History itself **never** reaches the answering call and is **never** evidence.
-- Summaries and suggested questions are AI-generated and uncited: label them as such in the UI, and never feed them back as evidence.
 - Distinguish "not in your documents" from "document is updating/failed": the abstain message must say which.
 
 ## Document lifecycle rules
 
 - Ingestion is a pg-boss job: parse → chunk → embed → `activate_document_version()`. Retries are idempotent: delete the version's existing chunks before re-inserting.
 - `no_data_found` from the database during ingestion means the document was deleted: finish the job as terminal, do not retry.
-- Replacement sets the document to `updating` (excluded from search) until the new version activates. On failure → `update_failed`, user can retry or restore.
+- Replacement sets the document to `updating` (excluded from search) until the new version activates. On failure → `update_failed`, user can retry, replace again or delete.
 - Deletion: one transaction deletes the document (versions and chunks cascade) **and** enqueues the storage-cleanup job via pg-boss on the same connection. Storage is never deleted before the DB commit.
 - Chat history lives in browser memory only (no localStorage, no database). When `workspace_state.revision` changes, grey out answers whose cited versions are no longer active.
 
