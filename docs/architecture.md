@@ -91,12 +91,14 @@ Replacement: `POST /api/v1/documents/:id/versions` sets document `updating`, ins
 
 ## 6. Question answering pipeline
 
-`POST /api/v1/chat` with `{ question, documentIds?, history: last 3 turns (capped 4,000 chars) }`, response over SSE.
+`POST /api/v1/chat` with `{ question, documentIds?, history: last 3 turns (capped 4,000 chars) }`, response over SSE. The route is `routes/chat.ts`, the flow `services/chat-service.ts`.
 
-1. `event: status` "Understanding your question". If history is present, rewrite to a standalone question (cheap model call, output used for retrieval only).
-2. Embed the standalone question. Call `hybrid_search(text, embedding, 8, documentIds)` with the user's JWT. `event: status` "Found N passages".
-3. Relevance gate: if `max(vector_similarity) < RELEVANCE_FLOOR` and no row has `keyword_score`, return `insufficient_evidence` without calling the model. If any in-scope document is `updating`/`update_failed`, say so in the message.
-4. Build the prompt: system rules + sources as `<source id="S1" document="…" page="12">content</source>` (content only, no breadcrumb). `event: status` "Checking sources".
+The first `event: status` opens the stream. A request that fails before that (400, 401, 404 for a document that is not the user's, 429) gets an ordinary JSON error; a failure after it is one `event: error` holding the same envelope. If the browser disconnects, the model call is cancelled.
+
+1. Read the document list and the workspace revision, before anything that could take time. `event: status` stage `understanding`. If history is present, rewrite to a standalone question.
+2. `event: status` stage `searching`. Embed the standalone question. Call `hybrid_search(text, embedding, 8, documentIds)` with the user's JWT.
+3. Relevance gate: if `max(vector_similarity) < RELEVANCE_FLOOR` and no row has `keyword_score`, return `insufficient_evidence` without calling the model. If nothing is found and any in-scope document is not `ready`, the message names it and the reason is `documents_unavailable` rather than `no_relevant_sources`.
+4. `event: status` stage `generating`. Build the prompt: system rules + sources as `<source id="S1" document="…" page="12">content</source>` (content only, no breadcrumb) + the original question and, for a follow-up, its standalone version. History itself never reaches this call.
 5. Generate with Structured Outputs:
 
 ```ts
@@ -123,14 +125,18 @@ export const GroundedAnswer = z
   .refine((a) => (a.status === "answered" ? a.claims.length > 0 : a.claims.length === 0));
 ```
 
-6. Verify every evidence item (`citation-validator.ts`):
-   - `normalize`: NFKC, lowercase, unify quotes/dashes, strip Markdown table pipes and emphasis, collapse whitespace.
-   - Pass if `normalize(quote)` is a substring of `normalize(chunk.content)` that starts and ends at token boundaries: "5 days" must not match "15 days".
-   - Else tokenise (`[\p{L}\p{N}]+(?:[.,]\p{N}+)*`); every token containing a digit must exist in the chunk; best sliding window overlap ≥ 0.85 of quote tokens; quote ≥ 3 tokens.
+6. `event: status` stage `verifying`. Verify every evidence item (`citation-validator.ts`):
+   - Split quote and content into tokens: NFKC, lowercase, unified quotes and dashes. Punctuation, Markdown and table pipes are not tokens. A number is one token with its sign, currency, `%` and separators.
+   - Pass if the quote's tokens appear in the content as one unbroken run. Whole tokens only: "5 days" must not match "15 days".
+   - Else, for a quote of ≥ 3 tokens, the best window of the same length must hold ≥ 0.85 of them in order, **and** the same numbers, months, number words and currency codes in the same order, and the same negation words. The word lists are English.
    - Excerpt shown = the matched span of the original `content`.
-   - Any failure → regenerate once with the failure reason; second failure → `insufficient_evidence`.
+   - Any failure, or unreadable output → regenerate once with the reason (stages `generating` and `verifying` repeat); second failure → `insufficient_evidence`.
 7. `versions_still_active(cited version ids)` with the user's JWT. False → "Your documents changed while I was answering. Please ask again."
-8. `event: answer` with `{ status, claims[{ text, citations[n] }], citations[{ n, documentId, documentTitle, version, page, excerpt, extractionMethod }], workspaceRevision }`. Citations from vision-transcribed pages show the label "AI-transcribed content. Verify against the original page." and a link to that page.
+8. `event: answer` with one of:
+   - `{ status: "answered", claims[{ text, citations[n] }], citations[{ n, documentId, versionId, documentTitle, version, page, excerpt, extractionMethod }], workspaceRevision, unavailableDocuments?[{ id, title, status }] }`. `unavailableDocuments` lists in-scope documents that were not ready, so the UI can say they weren't checked.
+   - `{ status: "insufficient_evidence", reason, message, workspaceRevision }`.
+
+   Citations from vision-transcribed pages show the label "AI-transcribed content. Verify against the original page." and a link to that page.
 
 ## 7. API
 
