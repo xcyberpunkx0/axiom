@@ -8,6 +8,9 @@ export const QUEUES = {
   deleteStorageObjects: "delete-storage-objects",
 } as const;
 
+/** Documents processed at the same time, by one worker and for one user. */
+export const INGEST_CONCURRENCY = 2;
+
 const RETRY = { retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600 };
 
 // Order matters: a dead-letter queue must exist before the queue that points at it.

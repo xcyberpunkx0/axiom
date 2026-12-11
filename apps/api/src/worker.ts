@@ -1,6 +1,7 @@
 import { EnvError, loadEnv, type Env } from "./config/env";
 import { createPool } from "./infrastructure/db";
-import { createBoss, createQueues } from "./infrastructure/queue";
+import { createBoss, createQueues, INGEST_CONCURRENCY, QUEUES } from "./infrastructure/queue";
+import { createIngestion, ingestionDeps } from "./services/ingestion-service";
 import { createLogger } from "./shared/logger";
 
 let env: Env;
@@ -31,7 +32,15 @@ process.once("SIGINT", shutdown);
 try {
   await boss.start();
   await createQueues(boss);
-  // Queue handlers are registered here (Phase 3, step 5).
+  const ingestion = createIngestion(ingestionDeps({ env, pool, boss, logger }));
+  await boss.work(
+    QUEUES.ingestVersion,
+    { localConcurrency: INGEST_CONCURRENCY, groupConcurrency: INGEST_CONCURRENCY },
+    async ([job]) => ingestion.ingest(job?.data),
+  );
+  await boss.work(QUEUES.ingestVersionFailed, { includeMetadata: true }, async ([job]) =>
+    ingestion.giveUp(job?.data, job?.sourceOutput),
+  );
   logger.info("worker ready");
 } catch (err) {
   logger.fatal({ err }, "worker failed to start");

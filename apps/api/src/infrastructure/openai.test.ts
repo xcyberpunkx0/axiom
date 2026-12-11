@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createCaptureLogger } from "../testing";
-import { createOpenAI, createTranscriber, MAX_RETRIES } from "./openai";
+import {
+  createEmbedder,
+  createOpenAI,
+  createTranscriber,
+  EMBEDDING_DIMENSIONS,
+  MAX_RETRIES,
+} from "./openai";
 
 const PAGE = new TextEncoder().encode("%PDF-page");
 const usage = {
@@ -104,10 +110,10 @@ describe("createTranscriber", () => {
       ...answer('{"status":"blank","markdown":""}'),
       status: "failed",
     });
-    const error: unknown = await transcribe(PAGE).catch((err: unknown) => err);
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toHaveProperty("code");
-    expect((error as Error).message).toContain("failed");
+    await expect(transcribe(PAGE)).rejects.toMatchObject({
+      name: "RetryableError",
+      code: "AI_UNAVAILABLE",
+    });
   });
 
   it.each([
@@ -130,7 +136,75 @@ describe("createTranscriber", () => {
 
   it("retries a busy provider a limited number of times", async () => {
     const { transcribe, bodies } = setup({ error: { message: "busy" } }, 429);
-    await expect(transcribe(PAGE)).rejects.toMatchObject({ status: 429 });
+    await expect(transcribe(PAGE)).rejects.toMatchObject({ code: "AI_UNAVAILABLE" });
     expect(bodies).toHaveLength(1 + MAX_RETRIES);
+  });
+
+  it.each([
+    [400, "IngestionError", "AI_REQUEST_REJECTED"],
+    [401, "IngestionError", "AI_REQUEST_REJECTED"],
+    [408, "RetryableError", "AI_UNAVAILABLE"],
+    [500, "RetryableError", "AI_UNAVAILABLE"],
+  ])("turns HTTP %i into %s without quoting the provider", async (status, name, code) => {
+    const { transcribe, log } = setup({ error: { message: "SECRET CONTENT" } }, status);
+    const error: unknown = await transcribe(PAGE).catch((err: unknown) => err);
+    expect(error).toMatchObject({ name, code });
+    expect((error as Error).stack).not.toContain("SECRET");
+    expect((error as Error).cause).toBeUndefined();
+    expect(log.entries()).toEqual([
+      expect.objectContaining({ msg: "provider call failed", status }),
+    ]);
+    expect(log.text()).not.toContain("SECRET");
+  });
+
+  it("treats a broken connection as retryable", async () => {
+    const client = createOpenAI("test-key", {
+      fetch: () => Promise.reject(new Error("SECRET CONTENT")),
+      maxRetries: 0,
+    });
+    const transcribe = createTranscriber(client, "m", createCaptureLogger().logger);
+    await expect(transcribe(PAGE)).rejects.toMatchObject({ code: "AI_UNAVAILABLE" });
+  });
+});
+
+describe("createEmbedder", () => {
+  type Vector = { index: number; embedding: number[] };
+
+  /** The first number of each vector is the number at the end of its text. */
+  function setupEmbedder(change: (vectors: Vector[]) => Vector[] = (vectors) => vectors) {
+    const inputs: string[][] = [];
+    const client = createOpenAI("test-key", {
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as { input: string[]; model: string };
+        expect(body).toMatchObject({ model: "test-embedding-model", encoding_format: "float" });
+        inputs.push(body.input);
+        const vectors = body.input.map((text, index) => ({
+          index,
+          embedding: [Number(text.split(" ").at(-1)), ...Array(EMBEDDING_DIMENSIONS - 1).fill(0)],
+        }));
+        return Response.json({ data: change(vectors), usage: { prompt_tokens: 7 } });
+      },
+    });
+    const log = createCaptureLogger();
+    return { inputs, log, embedder: createEmbedder(client, "test-embedding-model", log.logger) };
+  }
+  const texts = Array.from({ length: 70 }, (_, i) => `SECRET ${i}`);
+
+  it("embeds in batches and keeps the order", async () => {
+    const { embedder, inputs, log } = setupEmbedder();
+    const vectors = await embedder.embed(texts);
+    expect(inputs.map((input) => input.length)).toEqual([32, 32, 6]);
+    expect(vectors.map((vector) => vector[0])).toEqual(texts.map((_, i) => i));
+    expect(log.entries()[0]).toMatchObject({ msg: "embedding call", inputs: 32, inputTokens: 7 });
+    expect(log.text()).not.toContain("SECRET");
+  });
+
+  it.each<[string, (vectors: Vector[]) => Vector[]]>([
+    ["one vector too few", (vectors) => vectors.slice(1)],
+    ["vectors out of order", (vectors) => vectors.toReversed()],
+    ["short vectors", (vectors) => vectors.map((v) => ({ ...v, embedding: v.embedding.slice(1) }))],
+  ])("rejects %s", async (_name, change) => {
+    const { embedder } = setupEmbedder(change);
+    await expect(embedder.embed(texts)).rejects.toMatchObject({ code: "AI_UNAVAILABLE" });
   });
 });

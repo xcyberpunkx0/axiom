@@ -60,7 +60,13 @@ export class AppError extends Error {
 }
 
 export type IngestionErrorCode =
-  "UNREADABLE_PDF" | "NO_CONTENT" | "VISION_TRUNCATED" | "VISION_REFUSED";
+  | "UNREADABLE_PDF"
+  | "ENCRYPTED_PDF"
+  | "TOO_MANY_PAGES"
+  | "NO_CONTENT"
+  | "VISION_TRUNCATED"
+  | "VISION_REFUSED"
+  | "AI_REQUEST_REJECTED";
 
 /** A document that cannot be ingested: running the job again would not help. */
 export class IngestionError extends Error {
@@ -71,5 +77,20 @@ export class IngestionError extends Error {
     options?: ErrorOptions,
   ) {
     super(code, options);
+  }
+}
+
+export const RETRYABLE_CODES = ["AI_UNAVAILABLE", "STORAGE_UNAVAILABLE", "INTERNAL"] as const;
+export type RetryableErrorCode = (typeof RETRYABLE_CODES)[number];
+
+/** A failure that may pass. The message is logged and stored, so it must be fixed text. */
+export class RetryableError extends Error {
+  override name = "RetryableError";
+
+  constructor(
+    readonly code: RetryableErrorCode,
+    message: string = code,
+  ) {
+    super(message);
   }
 }

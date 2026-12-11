@@ -1,13 +1,21 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
-import { IngestionError } from "../shared/errors";
+import { IngestionError, RetryableError } from "../shared/errors";
 import type { Logger } from "../shared/logger";
 import type { TranscribePage, Transcript } from "./document-parser";
 
 // queue.test.ts checks that a job's time limit covers these.
 export const VISION_TIMEOUT_MS = 120_000;
 export const MAX_RETRIES = 2;
+/** Timeout, conflict, rate limit. */
+const TRANSIENT_4XX = new Set([408, 409, 429]);
+
+const EMBEDDING_TIMEOUT_MS = 60_000;
+export const EMBEDDING_DIMENSIONS = 1536;
+/** Stays under the API's 300,000 tokens per request even if every input is of the maximum length. */
+const EMBEDDING_BATCH = 32;
+
 /** A full page needs a few thousand tokens. Reaching this fails the page. */
 const MAX_TRANSCRIPT_TOKENS = 16_000;
 
@@ -24,7 +32,17 @@ const TranscriptSchema = z.object({
   markdown: z.string(),
 });
 
-export function createOpenAI(apiKey: string, options: { fetch?: typeof fetch } = {}): OpenAI {
+const EmbeddingData = z.array(
+  z.object({
+    index: z.number(),
+    embedding: z.array(z.number()).length(EMBEDDING_DIMENSIONS),
+  }),
+);
+
+export function createOpenAI(
+  apiKey: string,
+  options: { fetch?: typeof fetch; maxRetries?: number } = {},
+): OpenAI {
   return new OpenAI({
     apiKey,
     maxRetries: MAX_RETRIES,
@@ -34,32 +52,53 @@ export function createOpenAI(apiKey: string, options: { fetch?: typeof fetch } =
   });
 }
 
+/**
+ * Replaces the SDK's errors, whose messages may quote the request, with ours.
+ * Bad requests fail the document; anything that may pass with time is retryable.
+ */
+async function callProvider<T>(logger: Logger, model: string, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    const { status, code, requestID } =
+      err instanceof OpenAI.APIError ? err : { status: undefined, code: undefined, requestID: "" };
+    logger.warn({ model, status, code, requestID }, "provider call failed");
+    const rejected =
+      status !== undefined && status >= 400 && status < 500 && !TRANSIENT_4XX.has(status);
+    throw rejected
+      ? new IngestionError("AI_REQUEST_REJECTED")
+      : new RetryableError("AI_UNAVAILABLE");
+  }
+}
+
 /** A truncated or refused page is an error: part of a page must never pass for all of it. */
 export function createTranscriber(client: OpenAI, model: string, logger: Logger): TranscribePage {
   return async (pagePdf) => {
     const startedAt = performance.now();
-    const response = await client.responses.create(
-      {
-        model,
-        store: false,
-        max_output_tokens: MAX_TRANSCRIPT_TOKENS,
-        // Kept apart from the page, which is untrusted.
-        instructions: TRANSCRIBE_PROMPT,
-        text: { format: zodTextFormat(TranscriptSchema, "transcript") },
-        input: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "input_file",
-                filename: "page.pdf",
-                file_data: `data:application/pdf;base64,${Buffer.from(pagePdf).toString("base64")}`,
-              },
-            ],
-          },
-        ],
-      },
-      { timeout: VISION_TIMEOUT_MS },
+    const response = await callProvider(logger, model, () =>
+      client.responses.create(
+        {
+          model,
+          store: false,
+          max_output_tokens: MAX_TRANSCRIPT_TOKENS,
+          // Kept apart from the page, which is untrusted.
+          instructions: TRANSCRIBE_PROMPT,
+          text: { format: zodTextFormat(TranscriptSchema, "transcript") },
+          input: [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "input_file",
+                  filename: "page.pdf",
+                  file_data: `data:application/pdf;base64,${Buffer.from(pagePdf).toString("base64")}`,
+                },
+              ],
+            },
+          ],
+        },
+        { timeout: VISION_TIMEOUT_MS },
+      ),
     );
 
     // Before the checks below: a failed call is billed too. Counts only, never content.
@@ -85,7 +124,9 @@ function readTranscript(response: OpenAI.Responses.Response): Transcript {
     );
   }
   // The provider failed, not the page, so a retry can help.
-  if (status !== "completed") throw new Error(`vision call ended as ${status}`);
+  if (status !== "completed") {
+    throw new RetryableError("AI_UNAVAILABLE", `vision call ended as ${status}`);
+  }
 
   const refused = response.output.some(
     (item) => item.type === "message" && item.content.some((content) => content.type === "refusal"),
@@ -95,6 +136,52 @@ function readTranscript(response: OpenAI.Responses.Response): Transcript {
     return TranscriptSchema.parse(JSON.parse(response.output_text));
   } catch {
     // The original error is dropped on purpose: JSON.parse quotes the text it rejects.
-    throw new Error("vision call returned an invalid transcript");
+    throw new RetryableError("AI_UNAVAILABLE", "vision call returned an invalid transcript");
   }
+}
+
+export interface EmbeddingProvider {
+  /** One vector per text, in the same order. */
+  embed(texts: string[]): Promise<number[][]>;
+}
+
+export function createEmbedder(client: OpenAI, model: string, logger: Logger): EmbeddingProvider {
+  async function embedBatch(input: string[]): Promise<number[][]> {
+    const startedAt = performance.now();
+    const response = await callProvider(logger, model, () =>
+      client.embeddings.create(
+        { model, input, encoding_format: "float" },
+        { timeout: EMBEDDING_TIMEOUT_MS },
+      ),
+    );
+    logger.info(
+      {
+        model,
+        durationMs: Math.round(performance.now() - startedAt),
+        inputs: input.length,
+        inputTokens: response.usage?.prompt_tokens,
+      },
+      "embedding call",
+    );
+    const result = EmbeddingData.safeParse(response.data);
+    // A vector on the wrong chunk would cite the wrong page.
+    if (
+      !result.success ||
+      result.data.length !== input.length ||
+      result.data.some(({ index }, position) => index !== position)
+    ) {
+      throw new RetryableError("AI_UNAVAILABLE", "embedding call returned invalid vectors");
+    }
+    return result.data.map(({ embedding }) => embedding);
+  }
+
+  return {
+    async embed(texts) {
+      const embeddings: number[][] = [];
+      for (let i = 0; i < texts.length; i += EMBEDDING_BATCH) {
+        embeddings.push(...(await embedBatch(texts.slice(i, i + EMBEDDING_BATCH))));
+      }
+      return embeddings;
+    },
+  };
 }

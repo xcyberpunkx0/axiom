@@ -32,7 +32,7 @@ export interface UploadDeps {
     typeof documentRepository,
     "findDuplicate" | "countDocuments" | "lockUploads" | "insertDocument"
   >;
-  storage: FileStorage;
+  storage: Pick<FileStorage, "upload" | "remove">;
   transaction: <T>(fn: (tx: Transaction) => Promise<T>) => Promise<T>;
   enqueueIngestion: (
     tx: Transaction,
