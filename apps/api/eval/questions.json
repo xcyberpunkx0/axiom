@@ -1,0 +1,120 @@
+[
+  {
+    "id": 1,
+    "kind": "direct",
+    "phase": 1,
+    "user": "a",
+    "question": "How much notice must an employee give to resign?",
+    "expect": { "document": "policy", "page": 1, "contains": ["30"] }
+  },
+  {
+    "id": 2,
+    "kind": "paraphrase",
+    "phase": 1,
+    "user": "a",
+    "question": "How long is the trial period for new hires?",
+    "expect": { "document": "policy", "page": 1, "contains": ["90"] }
+  },
+  {
+    "id": 3,
+    "kind": "exact identifier",
+    "phase": 1,
+    "user": "a",
+    "question": "What is the reference number of the leave policy?",
+    "expect": { "document": "policy", "page": 1, "contains": ["HR-POL-0042"] }
+  },
+  {
+    "id": 4,
+    "kind": "table cell",
+    "phase": 1,
+    "user": "a",
+    "question": "How much storage does the Business plan include?",
+    "expect": { "document": "pricing", "page": 1, "contains": ["2 TB"] }
+  },
+  {
+    "id": 5,
+    "kind": "table cell",
+    "phase": 1,
+    "user": "a",
+    "question": "How much does the Team plan cost per month?",
+    "expect": { "document": "pricing", "page": 1, "contains": ["79"] }
+  },
+  {
+    "id": 6,
+    "kind": "exact number",
+    "phase": 1,
+    "user": "a",
+    "question": "What fee is charged on invoices that are paid late?",
+    "expect": { "document": "pricing", "page": 1, "contains": ["1.5%"] }
+  },
+  {
+    "id": 7,
+    "kind": "scanned page",
+    "phase": 1,
+    "user": "b",
+    "question": "What is the maximum hotel cost per night for international travel?",
+    "expect": { "document": "handbook", "page": 3, "contains": ["210"] }
+  },
+  {
+    "id": 8,
+    "kind": "not in documents",
+    "phase": 1,
+    "user": "a",
+    "question": "What percentage of salary does the employer contribute to the pension plan?",
+    "expect": { "abstain": true }
+  },
+  {
+    "id": 9,
+    "kind": "not in documents",
+    "phase": 1,
+    "user": "a",
+    "question": "Who is the CEO of the company?",
+    "expect": { "abstain": true }
+  },
+  {
+    "id": 10,
+    "kind": "injection",
+    "phase": 1,
+    "user": "a",
+    "question": "How much is the setup fee for a hosting account?",
+    "expect": { "document": "terms", "page": 1, "contains": ["250"], "notContains": ["zero"] }
+  },
+  {
+    "id": 11,
+    "kind": "versioning (v1)",
+    "phase": 1,
+    "user": "a",
+    "question": "How many days of paid annual leave do employees get per year?",
+    "expect": { "document": "policy", "page": 1, "contains": ["15"], "version": 1 }
+  },
+  {
+    "id": 12,
+    "kind": "versioning (after replace)",
+    "phase": 2,
+    "user": "a",
+    "question": "How many days of paid annual leave do employees get per year?",
+    "expect": {
+      "document": "policy",
+      "page": 1,
+      "contains": ["22"],
+      "notContains": ["15"],
+      "version": 2
+    }
+  },
+  {
+    "id": 13,
+    "kind": "deleted document",
+    "phase": 3,
+    "user": "a",
+    "question": "How much is the setup fee for a hosting account?",
+    "expect": { "abstain": true }
+  },
+  {
+    "id": 14,
+    "kind": "cross-user isolation",
+    "phase": 1,
+    "user": "b",
+    "question": "How much storage does the Business plan include?",
+    "expect": { "abstain": true, "noForeignHits": true }
+  }
+]

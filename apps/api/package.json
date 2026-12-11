@@ -12,7 +12,8 @@
     "start:worker": "node --env-file-if-exists=.env dist/worker.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "eval": "tsx eval/run.ts"
   },
   "dependencies": {
     "@axiom/contracts": "workspace:*",

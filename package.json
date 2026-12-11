@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "test": "pnpm -r run test",
     "test:integration": "pnpm --filter @axiom/api test:integration",
+    "eval": "pnpm --filter @axiom/api eval",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:test": "bash scripts/db-test.sh"
