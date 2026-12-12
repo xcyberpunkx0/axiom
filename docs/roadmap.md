@@ -15,6 +15,8 @@ Before every phase: start Claude Code in plan mode (Shift+Tab), paste the prompt
 | 7   | Eval + deploy   | 4     | `pnpm eval` produces real numbers, `pnpm local` works, Vercel + Railway live, smoke test passes                            |
 | 8   | Submission      | 3     | README, `docs/ai-usage.md`, demo video, email reply sent                                                                   |
 
+**Status (2026-12-12):** Phases 1 to 7 are done. Phase 7 left out `pnpm local` (local setup uses a Supabase project, see the README); everything else in its "done when" holds: `docs/evaluation.md` has two real eval runs, the app is live on Vercel and Railway, and `pnpm smoke` passed all 10 steps against production.
+
 If behind schedule, cut in this order: UI polish → summaries → vision fallback → restore flow. Never cut: isolation, verification, version correctness, deletion, deployment.
 
 ## Scope cuts (2026-12-11, for the deadline)

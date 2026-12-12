@@ -175,6 +175,23 @@ RELEVANCE_FLOOR=0.40   # chosen from pnpm eval results; see docs/evaluation.md
 
 Verify on day 1 that `GENERATION_MODEL` supports Structured Outputs and that `VISION_MODEL` accepts PDF file input; switch the env value if not.
 
+### Deployment (live since 2026-12-12)
+
+| Part                   | Host                                  | Region                     |
+| ---------------------- | ------------------------------------- | -------------------------- |
+| Web (`apps/web`)       | Vercel, `axiom-beta-lac.vercel.app`   | Vercel's default           |
+| API (`server.js`)      | Railway service `api`, 1 GB memory    | Southeast Asia (Singapore) |
+| Worker (`worker.js`)   | Railway service `worker`, 1 GB        | Southeast Asia (Singapore) |
+| Postgres, Auth, bucket | Supabase, separate production project | Northeast Asia (Tokyo)     |
+
+- **Railway build (both services):** `pnpm install --frozen-lockfile --prod=false && pnpm --filter @axiom/api build`. Start: `node apps/api/dist/server.js` (healthcheck `/health`) and `node apps/api/dist/worker.js`. The worker's variables are references to the `api` service's, so they are set once.
+- **Env names:** the API and worker take every variable in `.env.example` except `NEXT_PUBLIC_*` and `TEST_DATABASE_URL`; `PORT` comes from Railway. Vercel takes `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_API_URL`. `NEXT_PUBLIC_API_URL` is the API's bare origin: the web app adds `/api/v1` itself.
+- **Demo limits:** `MAX_DOCUMENTS_PER_USER=5`, `MAX_DOCUMENT_PAGES=100`, `MAX_FILE_SIZE_MB=20`, `RELEVANCE_FLOOR=0.40`. Lower than the defaults above, to cap OpenAI cost on a public demo.
+- **Database and API in different regions.** The free Supabase plan put the project in Tokyo and Railway has no Tokyo region, so every database call from the API crosses Singapore↔Tokyo. A chat answer makes several sequential database and Auth calls; the added time is estimated at 0.3 to 0.5 s per answer from the round-trip count, not measured. Moving both into one region removes it.
+- **CORS** allows exactly `WEB_ORIGIN` (no trailing slash). Vercel preview deployments have other URLs, so the API refuses them; only the production URL works.
+- **Migrations** were pushed with `npx supabase db push --db-url …`, so the CLI stays linked to the dev project and local commands cannot reach production.
+- **Smoke test:** `pnpm smoke` with `SMOKE_WEB_URL`, `SMOKE_API_URL`, `SMOKE_SUPABASE_URL` and `SMOKE_PUBLISHABLE_KEY` (public values only). It signs up a throwaway user, uploads `policy-v1.pdf`, asks a question, opens the cited page, deletes the document and checks that asking again abstains. All 10 steps passed against production on 2026-12-12.
+
 ## 9. Evaluation (`pnpm eval`)
 
 Fixtures in `tests/fixtures`: a table-heavy PDF (pricing schedule), a policy PDF, a policy v2 that changes one number, a PDF with planted injection text, a scanned page.
