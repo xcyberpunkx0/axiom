@@ -33,6 +33,7 @@
   --color-success: var(--success);
   --color-card: var(--card);
   --color-sidebar: var(--sidebar);
+  --color-glow: var(--glow);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -52,6 +53,7 @@
   --foreground: oklch(0.205 0 0);
   --card: oklch(1 0 0);
   --sidebar: oklch(0.962 0.004 190);
+  --glow: rgb(153 246 228 / 50%);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.205 0 0);
   --primary: oklch(0.511 0.096 186.4);
@@ -76,6 +78,7 @@
     --foreground: oklch(0.95 0 0);
     --card: oklch(0.235 0 0);
     --sidebar: oklch(0.165 0 0);
+    --glow: rgb(19 78 74 / 70%);
     --popover: oklch(0.235 0 0);
     --popover-foreground: oklch(0.95 0 0);
     --primary: oklch(0.777 0.152 181.9);
@@ -97,7 +100,7 @@
 
 /* Landing entrances start hidden only when GSAP will reveal them. If the script never runs,
    the failsafe shows them anyway, so the page never stays blank. */
-@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+@media (scripting: enabled) {
   [data-enter] {
     opacity: 0;
     animation: enter-failsafe 0s 1.5s forwards;
@@ -132,4 +135,14 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* Faint dot grid that fades out toward the edges. Decorative only. */
+.dot-grid {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 14%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, black, transparent);
 }

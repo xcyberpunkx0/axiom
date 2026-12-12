@@ -6,28 +6,48 @@ import type { RefObject } from "react";
 
 gsap.registerPlugin(useGSAP);
 
-export const EASE = "power2.out";
-
 /**
- * Runs `animate` inside useGSAP (reverted on unmount) and only when the visitor allows motion.
- * With reduced motion nothing runs, so everything is simply shown.
+ * Runs `animate` inside useGSAP, which reverts it on unmount. `reduce` is true when the
+ * visitor prefers reduced motion; gsap.matchMedia re-runs `animate` if that changes.
  */
 export function useMotion(
-  animate: () => void,
+  animate: (reduce: boolean) => void,
   config: { scope: RefObject<Element | null>; dependencies?: unknown[] },
 ) {
   useGSAP(() => {
     const mm = gsap.matchMedia();
-    mm.add("(prefers-reduced-motion: no-preference)", animate);
+    mm.add(
+      {
+        motion: "(prefers-reduced-motion: no-preference)",
+        reduce: "(prefers-reduced-motion: reduce)",
+      },
+      (context) => animate(Boolean(context.conditions?.reduce)),
+    );
     return () => mm.revert();
   }, config);
 }
 
-/** Slide up 8px and fade in. Transform and opacity only. */
-export function fadeUp(targets: gsap.TweenTarget, vars: gsap.TweenVars = {}) {
+/**
+ * Fade in, rising `rise` px (16 by default) with a 60ms stagger. With reduced motion: opacity only, 200ms, together.
+ * Opacity (not visibility) so the content stays in the accessibility tree while it fades.
+ */
+export function enter(
+  targets: gsap.TweenTarget,
+  reduce: boolean,
+  vars: gsap.TweenVars = {},
+  rise = 16,
+) {
   return gsap.fromTo(
     targets,
-    { autoAlpha: 0, y: 8 },
-    { autoAlpha: 1, y: 0, duration: 0.3, ease: EASE, clearProps: "transform", ...vars },
+    { opacity: 0, y: reduce ? 0 : rise },
+    {
+      opacity: 1,
+      y: 0,
+      duration: reduce ? 0.2 : 0.4,
+      ease: reduce ? "none" : "expo.out",
+      stagger: reduce ? 0 : 0.06,
+      clearProps: "transform",
+      ...(reduce ? {} : vars),
+    },
   );
 }
