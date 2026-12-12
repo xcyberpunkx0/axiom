@@ -301,3 +301,10 @@
     }
   }
 }
+
+/* The theme toggle reveals the new theme in a circle (clip-path set from JS); no default cross-fade. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}

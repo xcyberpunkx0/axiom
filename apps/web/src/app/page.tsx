@@ -7,7 +7,7 @@ import { useRef } from "react";
 import { ApiStatus } from "@/components/api-status";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
-import { ThemeMenu } from "@/components/theme-menu";
+import { ThemeToggle } from "@/components/theme-menu";
 import { enter, useMotion } from "@/lib/motion";
 
 const REPO = "https://github.com/xcyberpunkx0/axiom";
@@ -86,7 +86,7 @@ export default function Home() {
           <Button asChild variant="ghost" className="hidden sm:inline-flex">
             <a href={REPO}>GitHub</a>
           </Button>
-          <ThemeMenu />
+          <ThemeToggle />
           <Button asChild variant="outline" className="h-10 px-5">
             <Link href="/login">Sign in</Link>
           </Button>

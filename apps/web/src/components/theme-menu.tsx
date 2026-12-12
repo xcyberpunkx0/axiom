@@ -1,16 +1,14 @@
 "use client";
 
 import { Monitor, Moon, Sun } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { type MouseEvent, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { reducedMotion } from "@/lib/motion";
 import { DARK_QUERY, KEY, type Theme } from "@/lib/theme";
 
 function read(): Theme {
@@ -83,19 +81,67 @@ export function ThemeItems() {
   );
 }
 
-/** A standalone theme switch for pages without the account menu. */
-export function ThemeMenu() {
+function isDark() {
+  return document.documentElement.classList.contains("dark");
+}
+
+function subscribeDark(listener: () => void) {
+  const media = matchMedia(DARK_QUERY);
+  media.addEventListener("change", listener);
+  const off = subscribe(listener);
+  return () => {
+    media.removeEventListener("change", listener);
+    off();
+  };
+}
+
+/** One click flips Light and Dark from whatever is showing now, revealing the new theme in a circle. */
+export function ThemeToggle() {
+  // The server renders "light"; both icons are in the DOM and switch by the `dark` class, so nothing flashes.
+  const dark = useSyncExternalStore(subscribeDark, isDark, () => false);
+
+  function toggle(event: MouseEvent<HTMLButtonElement>) {
+    const next = isDark() ? "light" : "dark";
+    if (!document.startViewTransition || reducedMotion()) {
+      setTheme(next);
+      return;
+    }
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const transition = document.startViewTransition(() => setTheme(next));
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+          {
+            duration: 450,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          },
+        );
+      })
+      // A skipped transition still applied the theme; there is just nothing to animate.
+      .catch(() => {});
+  }
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Theme">
-          <Sun aria-hidden className="dark:hidden" />
-          <Moon aria-hidden className="hidden dark:block" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <ThemeItems />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={toggle}
+      aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+      className="relative"
+    >
+      <Sun
+        aria-hidden
+        className="rotate-0 scale-100 transition-transform duration-250 dark:-rotate-90 dark:scale-0"
+      />
+      <Moon
+        aria-hidden
+        className="absolute rotate-90 scale-0 transition-transform duration-250 dark:rotate-0 dark:scale-100"
+      />
+    </Button>
   );
 }

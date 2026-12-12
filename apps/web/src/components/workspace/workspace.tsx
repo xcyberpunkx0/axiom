@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Logo } from "@/components/logo";
 import { UserMenu } from "@/components/sign-out-button";
+import { ThemeToggle } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -183,6 +184,7 @@ function Panes({ userId, email, firstName, lastName }: Account) {
             >
               <SquarePen />
             </Button>
+            <ThemeToggle />
             <UserMenu email={email} firstName={firstName} lastName={lastName} />
           </div>
         </header>
