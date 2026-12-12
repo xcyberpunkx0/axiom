@@ -2,9 +2,14 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
+import { Flip } from "gsap/Flip";
 import type { RefObject } from "react";
 
-gsap.registerPlugin(useGSAP);
+gsap.registerPlugin(useGSAP, Flip);
+
+export { Flip, gsap };
+
+export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Runs `animate` inside useGSAP, which reverts it on unmount. `reduce` is true when the
@@ -28,7 +33,7 @@ export function useMotion(
 }
 
 /**
- * Fade in, rising `rise` px (16 by default) with a 60ms stagger. With reduced motion: opacity only, 200ms, together.
+ * Fade in, rising `rise` px (16 by default) with a 60ms stagger. With reduced motion: opacity only, 150ms, together.
  * Opacity (not visibility) so the content stays in the accessibility tree while it fades.
  */
 export function enter(
@@ -43,8 +48,8 @@ export function enter(
     {
       opacity: 1,
       y: 0,
-      duration: reduce ? 0.2 : 0.4,
-      ease: reduce ? "none" : "expo.out",
+      duration: reduce ? 0.15 : 0.4,
+      ease: reduce ? "none" : "power3.out",
       stagger: reduce ? 0 : 0.06,
       clearProps: "transform",
       ...(reduce ? {} : vars),

@@ -76,7 +76,6 @@ export function Library({ onNotice, rail = false }: { onNotice: OnNotice; rail?:
       <div ref={list} className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 py-2">
         <FileButton
           size="icon"
-          className="rounded-md"
           aria-label="Upload a PDF"
           onNotice={onNotice}
           onFile={upload.uploadFile}
@@ -90,7 +89,7 @@ export function Library({ onNotice, rail = false }: { onNotice: OnNotice; rail?:
               key={document.id}
               data-id={document.id}
               title={`${document.title}: ${STATUS_LABEL[document.status]}`}
-              className="relative flex size-10 items-center justify-center rounded-xl text-muted-foreground"
+              className="relative flex size-10 items-center justify-center rounded-full text-muted-foreground"
             >
               <FileText aria-hidden className="size-4" />
               <span className="sr-only">
@@ -118,7 +117,7 @@ export function Library({ onNotice, rail = false }: { onNotice: OnNotice; rail?:
       <div className="shrink-0 space-y-3 px-3 pt-2 pb-3 in-data-[slot=sheet-content]:pt-12">
         <FileButton
           variant="outline"
-          className="h-10 w-full justify-start gap-2 rounded-md bg-background px-3"
+          className="h-10 w-full justify-start gap-3 px-3"
           onNotice={onNotice}
           onFile={upload.uploadFile}
           disabled={upload.disabled}
@@ -193,7 +192,7 @@ export function DropZone({ onNotice, className }: { onNotice: OnNotice; classNam
         if (file && !upload.disabled) checkFile(file, onNotice, upload.uploadFile);
       }}
       className={cn(
-        "flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-8 text-center transition-colors data-[over=true]:border-foreground/40 data-[over=true]:bg-muted",
+        "flex flex-col items-center gap-2 rounded-2xl border border-dashed px-6 py-8 text-center transition-colors data-[over=true]:border-foreground/40 data-[over=true]:bg-muted",
         className,
       )}
     >
@@ -225,7 +224,7 @@ function StatusPill({ document }: { document: DocumentDto }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 font-medium",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium",
         tone === "ready" && "bg-success/10 text-success",
         tone === "busy" && "bg-muted text-muted-foreground",
         tone === "failed" && "bg-destructive/10 text-destructive",
@@ -259,7 +258,10 @@ function Row({
   const note = activeVersion && pagesNote(activeVersion);
 
   return (
-    <li data-id={id} className="flex gap-3 rounded-xl px-2 py-2.5 hover:bg-muted/60">
+    <li
+      data-id={id}
+      className="flex gap-3 rounded-xl px-2 py-2.5 transition-colors duration-150 hover:bg-fill"
+    >
       <FileText aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="truncate font-medium" title={title}>

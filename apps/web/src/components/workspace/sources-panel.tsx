@@ -9,7 +9,7 @@ import { ApiError, errorMessage } from "@/lib/api-response";
 
 /** A footnote number after a claim: the same number marks the claim and its passage. */
 export const citationMark =
-  "mx-px rounded-sm px-0.5 font-mono text-xs font-medium text-primary tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
+  "mx-px rounded-sm px-0.5 text-[13px] font-medium text-primary tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
 export function SourcesPanel({
   citations,
@@ -43,11 +43,11 @@ export function SourcesPanel({
             tabIndex={-1}
             className="-mx-4 grid grid-cols-[1.5rem_1fr] gap-x-1 px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[selected=true]:bg-muted"
           >
-            <span className="pt-px font-mono text-sm font-medium text-primary tabular-nums">
+            <span className="pt-px text-sm font-medium text-primary tabular-nums">
               {citation.n}
             </span>
             <div className="min-w-0 space-y-2">
-              <p className="font-mono text-xs text-muted-foreground wrap-anywhere">
+              <p className="text-[13px] text-muted-foreground tabular-nums wrap-anywhere">
                 <span className="text-foreground">{citation.documentTitle}</span> · v
                 {citation.version} · p.{citation.page}
               </p>

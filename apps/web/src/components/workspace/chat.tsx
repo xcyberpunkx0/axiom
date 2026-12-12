@@ -5,6 +5,7 @@ import {
   type ChatAnswer,
   type ChatStatusEvent,
   type Citation,
+  type DocumentDto,
   type HistoryTurn,
   type UnavailableDocument,
 } from "@axiom/contracts";
@@ -13,7 +14,9 @@ import { cn } from "cn";
 import {
   ArrowUp,
   Check,
+  CircleCheck,
   Copy,
+  FileText,
   Info,
   LoaderCircle,
   Plus,
@@ -28,7 +31,8 @@ import { askQuestion } from "@/lib/chat";
 import { DOCUMENTS_KEY, isOutdated, useDocuments } from "@/lib/documents";
 import { citationMark } from "@/components/workspace/sources-panel";
 import { DropZone, FileButton, useUpload, type OnNotice } from "@/components/workspace/library";
-import { enter, useMotion } from "@/lib/motion";
+import { Flip, enter, gsap, reducedMotion, useMotion } from "@/lib/motion";
+import { useGSAP } from "@gsap/react";
 
 type Turn = {
   id: number;
@@ -54,6 +58,26 @@ const EXAMPLES = [
   "What does it say about costs or fees?",
 ];
 
+const PROMPTS = [
+  (title: string) => `Summarise “${title}”`,
+  (title: string) => `What dates or deadlines are in “${title}”?`,
+  (title: string) => `What does “${title}” say about costs or fees?`,
+];
+
+/** Three questions about the reader's own ready documents, or generic ones before any is ready. */
+function suggestions(documents: DocumentDto[] | undefined): string[] {
+  const titles = (documents ?? [])
+    .filter((d) => d.status === "ready")
+    .map((d) => d.title.replace(/\.pdf$/i, ""));
+  if (titles.length === 0) return EXAMPLES;
+  return PROMPTS.map((prompt, i) => prompt(titles[i % titles.length] ?? ""));
+}
+
+function firstName(email: string) {
+  const name = email.split("@")[0]?.split(/[._+-]/)[0] ?? "";
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 type OnCite = (citations: Citation[], n: number) => void;
 
 export function Chat({
@@ -73,7 +97,11 @@ export function Chat({
   const pinned = useRef(true);
   const nextId = useRef(0);
   const queryClient = useQueryClient();
-  const { data: documents } = useDocuments();
+  const { data: documents, isPending } = useDocuments();
+  const root = useRef<HTMLDivElement>(null);
+  // Where the composer sat in the empty state, so it can glide from there to its dock.
+  const flip = useRef<Flip.FlipState | null>(null);
+  const leaving = useRef(false);
 
   const last = turns.at(-1);
   const running = !!last && !last.answer && !last.error && !last.stopped;
@@ -120,6 +148,41 @@ export function Chat({
     }
   }
 
+  // The first question: the welcome fades up and out, then the thread takes its place.
+  function start(question: string) {
+    if (turns.length > 0) return void ask(question);
+    if (leaving.current) return;
+    leaving.current = true;
+    const reduce = reducedMotion();
+    const welcome = root.current?.querySelectorAll("[data-welcome]") ?? [];
+    const go = () => {
+      if (!reduce) flip.current = Flip.getState("[data-flip-id='composer']");
+      void ask(question);
+    };
+    if (welcome.length === 0) return go();
+    gsap.to(welcome, {
+      opacity: 0,
+      y: reduce ? 0 : -12,
+      duration: reduce ? 0.15 : 0.2,
+      ease: "power3.out",
+      onComplete: go,
+    });
+  }
+
+  useGSAP(
+    () => {
+      const state = flip.current;
+      if (!state) return;
+      flip.current = null;
+      Flip.from(state, {
+        targets: "[data-flip-id='composer']",
+        duration: 0.45,
+        ease: "power3.out",
+      });
+    },
+    { dependencies: [turns.length > 0], scope: root },
+  );
+
   function stop() {
     if (!last || !running) return;
     request.current?.abort();
@@ -131,7 +194,7 @@ export function Chat({
     const question = draft.trim();
     if (!question || running) return;
     setDraft("");
-    void ask(question);
+    start(question);
   }
 
   const composer = (
@@ -146,7 +209,7 @@ export function Chat({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={root} className="flex min-h-0 flex-1 flex-col">
       <p aria-live="polite" className="sr-only">
         {last &&
           (last.error ??
@@ -159,8 +222,9 @@ export function Chat({
       {turns.length === 0 ? (
         <Welcome
           email={email}
-          documents={documents?.length}
-          onAsk={(question) => void ask(question)}
+          ready={!isPending}
+          documents={documents}
+          onAsk={start}
           onNotice={onNotice}
           composer={composer}
         />
@@ -194,70 +258,101 @@ export function Chat({
   );
 }
 
-/** The soft gradient glow behind the empty-state composer. */
-function Glow({ className }: { className?: string }) {
-  return <div aria-hidden className={cn("gradient-glow absolute -z-10", className)} />;
-}
-
 function Welcome({
   email,
+  ready,
   documents,
   onAsk,
   onNotice,
   composer,
 }: {
   email: string;
-  documents: number | undefined;
+  ready: boolean;
+  documents: DocumentDto[] | undefined;
   onAsk: (question: string) => void;
   onNotice: OnNotice;
   composer: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const name = email.split("@")[0];
-  const empty = documents === 0;
+  const name = firstName(email);
+  const count = documents?.length;
+  const empty = count === 0;
 
+  // Glow, then the greeting word by word, then the composer, then the suggestions.
   useMotion(
     (reduce) => {
-      if (documents === undefined) return;
-      enter("[data-greet]", reduce);
-      enter("[data-chip]", reduce, { delay: 0.15 }, 8);
+      if (!ready) return;
+      const rise = (y: number) => ({ opacity: 0, y: reduce ? 0 : y });
+      const shown = { opacity: 1, y: 0, clearProps: "transform" };
+      const tl = gsap.timeline({
+        defaults: { duration: reduce ? 0.15 : 0.4, ease: reduce ? "none" : "power3.out" },
+      });
+      tl.fromTo("[data-glow]", { opacity: 0 }, { opacity: 1, duration: reduce ? 0.15 : 0.6 }, 0)
+        .fromTo("[data-word]", rise(8), { ...shown, stagger: reduce ? 0 : 0.06 }, 0)
+        .fromTo("[data-rise]", rise(8), shown, reduce ? 0 : ">-0.28")
+        .fromTo(
+          "[data-row]",
+          rise(8),
+          { ...shown, stagger: reduce ? 0 : 0.05 },
+          reduce ? 0 : "<0.1",
+        );
     },
-    { scope: root, dependencies: [documents === undefined, empty] },
+    { scope: root, dependencies: [ready, empty] },
   );
 
   return (
-    <div ref={root} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={root} className="relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div
+        aria-hidden
+        data-welcome
+        data-glow
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+      >
+        <div className="backdrop-glow absolute top-1/2 left-1/2 h-[420px] w-[min(820px,110%)] -translate-x-1/2 -translate-y-1/2" />
+      </div>
       <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center gap-8 px-4 py-10">
-        {documents !== undefined && (
-          <div data-greet className="space-y-1.5">
-            <h2 className="text-3xl sm:text-4xl">Hi, {name}</h2>
-            <p className="text-base text-muted-foreground">
+        {ready && (
+          <div data-welcome className="space-y-3 text-center">
+            <h2 className="text-4xl tracking-tight sm:text-5xl">
+              <span data-word className="inline-block">
+                {name ? "Hi," : "Hi"}
+              </span>
+              {name && (
+                <>
+                  {" "}
+                  <span data-word className="gradient-text inline-block pb-1">
+                    {name}
+                  </span>
+                </>
+              )}
+            </h2>
+            <p data-word className="text-base text-muted-foreground sm:text-lg">
               {empty
                 ? "Upload a PDF to begin. Every answer cites its source."
-                : "Ask anything about your documents. Every answer cites its source."}
+                : "What do you want to find in your documents?"}
             </p>
           </div>
         )}
         {empty && (
-          <div data-greet>
+          <div data-welcome data-rise>
             <DropZone onNotice={onNotice} />
           </div>
         )}
-        <div className="relative isolate">
-          <Glow className="inset-x-16 -inset-y-4" />
+        <div data-rise className={cn(!ready && "invisible")}>
           {composer}
         </div>
-        {!!documents && (
-          <ul className="flex flex-wrap gap-2">
-            {EXAMPLES.map((example) => (
-              <li key={example} data-chip>
-                <Button
-                  variant="outline"
-                  className="h-auto rounded-md px-3 py-1.5 text-left font-normal whitespace-normal text-foreground"
-                  onClick={() => onAsk(example)}
+        {!!count && (
+          <ul data-welcome aria-label="Suggested questions" className="-mt-4 flex flex-col gap-0.5">
+            {suggestions(documents).map((question) => (
+              <li key={question} data-row>
+                <button
+                  type="button"
+                  onClick={() => onAsk(question)}
+                  className="flex w-full items-center gap-3 rounded-full px-4 py-2.5 text-left text-[15px] transition-colors duration-150 outline-none hover:bg-fill focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {example}
-                </Button>
+                  <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  {question}
+                </button>
               </li>
             ))}
           </ul>
@@ -284,18 +379,20 @@ function Composer({
   onNotice: OnNotice;
 }) {
   const upload = useUpload(onNotice);
+  const [multiline, setMultiline] = useState(false);
 
   return (
-    <form onSubmit={onSubmit} className="space-y-2">
+    <form data-flip-id="composer" onSubmit={onSubmit} className="space-y-2">
       <div
         data-running={running}
-        className="composer-ring flex items-end gap-1 p-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
+        data-multiline={multiline && !!draft}
+        className="composer-ring flex min-h-14 items-end gap-1 p-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
       >
         <FileButton
           type="button"
           variant="ghost"
           size="icon"
-          className="size-9 shrink-0 rounded-md"
+          className="shrink-0"
           aria-label="Upload a PDF"
           onNotice={onNotice}
           onFile={upload.uploadFile}
@@ -309,28 +406,25 @@ function Composer({
           rows={1}
           maxLength={MAX_QUESTION_CHARS}
           value={draft}
-          onChange={(e) => onDraft(e.target.value)}
+          onChange={(e) => {
+            onDraft(e.target.value);
+            // Reading scrollHeight here measures the new text; more than one line rounds less.
+            setMultiline(e.target.scrollHeight > 48);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) onSubmit(e);
           }}
-          className="max-h-48 min-h-10 resize-none border-0 bg-transparent px-1 py-2.5 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="max-h-48 min-h-10 resize-none rounded-none border-0 bg-transparent px-1.5 py-2 text-base shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
         />
         {running ? (
-          <Button
-            type="button"
-            size="icon"
-            variant="secondary"
-            className="size-9 shrink-0 rounded-md"
-            aria-label="Stop"
-            onClick={onStop}
-          >
+          <Button type="button" size="icon" className="shrink-0" aria-label="Stop" onClick={onStop}>
             <Square className="size-3.5 fill-current" />
           </Button>
         ) : (
           <Button
             type="submit"
             size="icon"
-            className="size-9 shrink-0 rounded-md"
+            className="nudge-up shrink-0"
             aria-label="Ask"
             disabled={!draft.trim()}
           >
@@ -338,7 +432,7 @@ function Composer({
           </Button>
         )}
       </div>
-      <p className="font-mono text-xs text-muted-foreground">
+      <p className="text-center text-[13px] text-muted-foreground">
         Chats aren’t saved. Shift+Enter adds a line.
       </p>
     </form>
@@ -364,7 +458,7 @@ function TurnView({
   return (
     <section aria-label={turn.question} className="space-y-4">
       <div ref={question}>
-        <p className="rounded-md bg-muted px-3.5 py-2.5 whitespace-pre-wrap">{turn.question}</p>
+        <p className="rounded-3xl bg-surface px-4 py-2.5 whitespace-pre-wrap">{turn.question}</p>
       </div>
       {turn.answer?.status === "answered" && (
         <Answer answer={turn.answer} outdated={outdated} onCite={onCite} />
@@ -417,7 +511,18 @@ function Answer({
   const byNumber = new Map(answer.citations.map((c) => [c.n, c]));
   const unavailable = answer.unavailableDocuments ?? [];
 
-  useMotion((reduce) => void enter(root.current, reduce, {}, 4), { scope: root });
+  // The answer arrives whole once verified, then its citation marks follow in turn.
+  useMotion(
+    (reduce) => {
+      enter(root.current, reduce, {}, 4);
+      gsap.fromTo(
+        "[data-cite]",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.15, stagger: reduce ? 0 : 0.04, delay: reduce ? 0 : 0.15 },
+      );
+    },
+    { scope: root },
+  );
 
   return (
     <div
@@ -439,6 +544,7 @@ function Answer({
                       ? `Source ${n}: ${citation.documentTitle}, page ${citation.page}`
                       : undefined
                   }
+                  data-cite
                   onClick={() => onCite?.(answer.citations, n)}
                   className={citationMark}
                 >
@@ -454,11 +560,16 @@ function Answer({
           Not checked: {unavailable.map((d) => `${d.title} (${NOT_CHECKED[d.status]})`).join(", ")}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="font-mono text-xs text-muted-foreground">
-          {answer.citations.length} {answer.citations.length === 1 ? "source" : "sources"} ·
-          verified against stored pages
-        </p>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onCite?.(answer.citations, 1)}
+          className="inline-flex h-7 items-center gap-1.5 rounded-full bg-surface pr-3 pl-2 text-[13px] text-muted-foreground tabular-nums transition-colors duration-150 outline-none hover:bg-fill hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <CircleCheck aria-hidden className="size-4 text-primary" />
+          Verified · {answer.citations.length}{" "}
+          {answer.citations.length === 1 ? "source" : "sources"}
+        </button>
         <CopyButton text={answer.claims.map((c) => c.text).join(" ")} />
       </div>
     </div>
@@ -478,15 +589,22 @@ function CopyButton({ text }: { text: string }) {
     setTimeout(() => setState("idle"), 1500);
   }
 
+  const label = { idle: "Copy", copied: "Copied", failed: "Couldn’t copy" }[state];
   return (
     <Button
       variant="ghost"
-      size="xs"
-      className="gap-1 text-muted-foreground"
+      size="icon-sm"
+      aria-label={label}
+      className="relative text-muted-foreground"
       onClick={() => void copy()}
     >
       {state === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}
-      {{ idle: "Copy", copied: "Copied", failed: "Couldn’t copy" }[state]}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 rounded-full bg-cta px-2.5 py-1 text-xs text-cta-foreground opacity-0 transition-opacity duration-150 group-hover/button:opacity-100 group-focus-visible/button:opacity-100"
+      >
+        {label}
+      </span>
     </Button>
   );
 }
@@ -497,7 +615,9 @@ function Stages({ stages }: { stages: ChatStatusEvent[] }) {
   return (
     <p className="flex items-center gap-2 text-muted-foreground">
       <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-      {current}
+      <span key={current} className="animate-in duration-200 fade-in">
+        {current}
+      </span>
       <span aria-hidden className="ml-1 flex gap-1">
         {[0, 1, 2, 3].map((i) => (
           <span

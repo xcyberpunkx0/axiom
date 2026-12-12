@@ -3,8 +3,10 @@
 import { WorkspaceRevisionResponse, type Citation } from "@axiom/contracts";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useGSAP } from "@gsap/react";
+import { Menu, PanelLeftClose, PanelLeftOpen, SquarePen } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { Logo } from "@/components/logo";
 import { UserMenu } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,7 @@ import { SourcesPanel } from "@/components/workspace/sources-panel";
 import { apiFetch } from "@/lib/api-client";
 import { ApiError } from "@/lib/api-response";
 import { DOCUMENTS_KEY, statusChanges, useDocuments } from "@/lib/documents";
+import { gsap, reducedMotion } from "@/lib/motion";
 import { createClient } from "@/lib/supabase/client";
 
 export function Workspace(props: { userId: string; email: string }) {
@@ -43,10 +46,53 @@ function Panes({ userId, email }: { userId: string; email: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const wide = useWide();
+  const [chatKey, setChatKey] = useState(0);
+  const main = useRef<HTMLElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const toggled = useRef(false);
+
+  // The thread fades out, then a fresh chat mounts and plays its welcome again.
+  function newChat() {
+    gsap.to(main.current, {
+      opacity: 0,
+      duration: reducedMotion() ? 0.15 : 0.18,
+      ease: "power3.out",
+      onComplete: () => {
+        flushSync(() => setChatKey((key) => key + 1));
+        gsap.set(main.current, { clearProps: "opacity" });
+      },
+    });
+  }
+
+  // The sidebar's width eases in CSS; its contents fade back in once it has changed.
+  useGSAP(
+    () => {
+      if (!toggled.current) return;
+      gsap.fromTo(
+        "[data-fade]",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.15, delay: reducedMotion() ? 0 : 0.1, ease: "power3.out" },
+      );
+    },
+    { dependencies: [collapsed], scope: sidebar },
+  );
+
+  const newChatButton = (
+    <Button
+      variant="ghost"
+      size={collapsed ? "icon" : "default"}
+      className={cn(!collapsed && "h-10 w-full justify-start gap-3 px-3")}
+      aria-label={collapsed ? "New chat" : undefined}
+      onClick={newChat}
+    >
+      <SquarePen />
+      {!collapsed && "New chat"}
+    </Button>
+  );
 
   const noticeBar = notice && (
     <div className="mx-auto flex w-full max-w-[760px] items-start gap-2 px-4 pt-2">
-      <p className="min-w-0 flex-1 rounded-md bg-muted px-3 py-2 wrap-anywhere">{notice}</p>
+      <p className="min-w-0 flex-1 rounded-2xl bg-surface px-4 py-2 wrap-anywhere">{notice}</p>
       <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>
         Dismiss
       </Button>
@@ -75,9 +121,10 @@ function Panes({ userId, email }: { userId: string; email: string }) {
         {notice ?? announcement}
       </p>
       <aside
+        ref={sidebar}
         aria-label="Documents"
         className={cn(
-          "hidden shrink-0 flex-col overflow-hidden bg-sidebar transition-[width] duration-200 ease-out md:flex",
+          "hidden shrink-0 flex-col overflow-hidden bg-sidebar transition-[width] duration-250 ease-[cubic-bezier(0.215,0.61,0.355,1)] md:flex",
           collapsed ? "w-16" : "w-70",
         )}
       >
@@ -89,13 +136,23 @@ function Panes({ userId, email }: { userId: string; email: string }) {
             aria-expanded={!collapsed}
             aria-controls="documents-panel"
             aria-label={collapsed ? "Expand documents" : "Collapse documents"}
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={() => {
+              toggled.current = true;
+              setCollapsed(!collapsed);
+            }}
           >
             {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
           </Button>
-          {!collapsed && <Logo />}
+          {!collapsed && (
+            <div data-fade>
+              <Logo />
+            </div>
+          )}
         </div>
-        <div id="documents-panel" className="flex min-h-0 flex-1">
+        <div data-fade className="shrink-0 px-3 pb-2">
+          {newChatButton}
+        </div>
+        <div data-fade id="documents-panel" className="flex min-h-0 flex-1">
           <Library onNotice={setNotice} rail={collapsed} />
         </div>
       </aside>
@@ -114,13 +171,22 @@ function Panes({ userId, email }: { userId: string; email: string }) {
             </SheetContent>
           </Sheet>
           <Logo className="md:hidden" />
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              aria-label="New chat"
+              onClick={newChat}
+            >
+              <SquarePen />
+            </Button>
             <UserMenu email={email} />
           </div>
         </header>
         {noticeBar}
-        <main className="flex min-h-0 flex-1 flex-col">
-          <Chat onCite={showSource} email={email} onNotice={setNotice} />
+        <main ref={main} className="flex min-h-0 flex-1 flex-col">
+          <Chat key={chatKey} onCite={showSource} email={email} onNotice={setNotice} />
         </main>
       </div>
       <Sheet

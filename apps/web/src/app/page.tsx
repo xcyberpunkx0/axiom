@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 import { ApiStatus } from "@/components/api-status";
@@ -12,7 +13,12 @@ const REPO = "https://github.com/xcyberpunkx0/axiom";
 const file = (path: string) => `${REPO}/blob/main/${path}`;
 
 // From the `pnpm eval` run at the production relevance floor (0.40, 2026-12-12); see docs/evaluation.md.
-const PROOF = "eval @ floor 0.40: 14/14 cases · hit@8 10/10 · abstention 4/4 · 0 false refusals";
+const PROOF = [
+  "14/14 eval cases",
+  "Answers cite the right page 10/10",
+  "Says ‘not found’ when it should 4/4",
+  "0 false refusals",
+];
 
 const SCREENSHOT_ALT =
   "The Axiom workspace: an answer about annual leave with numbered citations, and the cited passages highlighted in the sources panel.";
@@ -79,7 +85,7 @@ export default function Home() {
           <Button asChild variant="ghost" className="hidden sm:inline-flex">
             <a href={REPO}>GitHub</a>
           </Button>
-          <Button asChild variant="outline">
+          <Button asChild variant="outline" className="h-10 px-5">
             <Link href="/login">Sign in</Link>
           </Button>
         </nav>
@@ -96,22 +102,38 @@ export default function Home() {
               Upload your PDFs and ask in plain language. Each claim links to the passage it came
               from, and when your documents don’t say, Axiom tells you.
             </p>
-            <div data-enter>
-              <Button asChild className="h-10 px-5">
-                <Link href="/signup">Try it</Link>
+            <div data-enter className="flex flex-wrap gap-3">
+              <Button asChild size="cta">
+                <Link href="/signup">
+                  Start asking
+                  <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="cta">
+                <a href="#how-it-works">How it works</a>
               </Button>
             </div>
-            <p data-enter className="font-mono text-xs text-muted-foreground">
+            <div data-enter className="space-y-3">
+              <ul aria-label="Evaluation results" className="flex flex-wrap gap-2">
+                {PROOF.map((stat) => (
+                  <li
+                    key={stat}
+                    className="rounded-full bg-surface px-3 py-1.5 text-[13px] text-muted-foreground tabular-nums"
+                  >
+                    {stat}
+                  </li>
+                ))}
+              </ul>
               <a
                 href={file("docs/evaluation.md")}
-                className="underline-offset-4 hover:text-foreground hover:underline"
+                className="inline-block text-sm text-primary underline-offset-4 hover:underline"
               >
-                {PROOF}
+                How we measured <span aria-hidden>→</span>
               </a>
-            </p>
+            </div>
           </div>
 
-          <figure data-enter className="overflow-hidden rounded-lg border bg-card">
+          <figure data-enter className="overflow-hidden rounded-2xl border bg-card">
             <Image
               src="/workspace-light.png"
               alt={SCREENSHOT_ALT}
@@ -142,7 +164,7 @@ export default function Home() {
                 <p className="text-muted-foreground">{need.answer}</p>
                 <a
                   href={file(need.proof)}
-                  className="self-start font-mono text-xs break-all text-primary underline-offset-4 hover:underline"
+                  className="self-start text-[13px] break-all text-primary underline-offset-4 hover:underline"
                 >
                   {need.proof.split("/").pop()} <span aria-hidden>↗</span>
                 </a>
