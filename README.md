@@ -27,7 +27,7 @@ You need Node 24, pnpm 12, a Supabase project (the free plan works) and an OpenA
 Checks:
 
 ```bash
-pnpm typecheck && pnpm lint && pnpm test   # unit tests with fakes, no network (575 tests)
+pnpm typecheck && pnpm lint && pnpm test   # unit tests with fakes, no network (578 tests)
 pnpm test:integration                     # two-user isolation tests against your Supabase project
 pnpm db:test                              # SQL invariant checks (Postgres 16 + pgvector, see docs/development.md)
 pnpm eval                                 # real OpenAI calls; writes docs/evaluation.md
