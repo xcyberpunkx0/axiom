@@ -20,6 +20,7 @@ Entries for AI-generated output that was wrong and caught by a human or a test. 
 14. [Answer prompt refused paraphrased questions](#14-answer-prompt-refused-paraphrased-questions)
 15. [Throwaway DB check turned off certificate verification](#15-throwaway-db-check-turned-off-certificate-verification)
 16. [Smoke test called routes without the /api/v1 prefix](#16-smoke-test-called-routes-without-the-apiv1-prefix)
+17. [Status text was unreadable over the top glow](#17-status-text-was-unreadable-over-the-top-glow)
 
 ---
 
@@ -372,3 +373,25 @@ The script builds its base URL as `<origin>/api/v1`. The second run passed all 1
 **Regression test**
 
 The smoke test itself: any wrong path fails its upload step.
+
+---
+
+## 17. Status text was unreadable over the top glow
+
+**Date:** 2026-12-13
+
+**What the AI got wrong**
+
+The shimmering status line ("Searching your documents", "Writing an answer") sits on the top glow while a chat's first answer is pending. Its colour band used the brand stops (#3b82f6, #8b5cf6, #ec6a8c) over muted text, chosen without measuring them against the glow. Against the glow's strongest colour the band measured 1.85:1 at worst in dark mode (2.13 / 1.85 / 2.61) and 2.49:1 at worst in light mode (3.05 / 3.51 / 2.49), well below the 4.5:1 required for text.
+
+**How it was caught**
+
+The user asked for the contrast to be measured before committing. The status line was screenshotted while showing in dark and light, the glow's colour behind the text was sampled at its strongest, and each colour stop's contrast ratio was computed.
+
+**Fix**
+
+`globals.css` overrides the status text's colours only while the glow is on (`.top-glow[data-on] ~ main .shimmer-text`): the plain part uses `--foreground`, and the band uses #1d4ed8 / #6d28d9 / #be185d in light mode (5.56 / 5.89 / 5.01:1) and #bfdbfe / #ddd6fe / #fbcfe8 in dark mode (5.51 / 5.64 / 5.67:1). Foreground measures 13.67:1 in light and 6.70:1 in dark. Without the glow the status text is unchanged.
+
+**Regression test**
+
+None automated: the web tests have no layout or colour rendering, so contrast over an animated gradient cannot be asserted in Vitest. The CSS comment above the override states the 4.5:1 requirement and how it was measured, and this entry records the values, so a colour change there is checked against them.
