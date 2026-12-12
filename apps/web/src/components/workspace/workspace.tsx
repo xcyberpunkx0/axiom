@@ -18,7 +18,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Chat } from "@/components/workspace/chat";
+import { Chat, type Waiting } from "@/components/workspace/chat";
 import { Library } from "@/components/workspace/library";
 import { SourcesPanel } from "@/components/workspace/sources-panel";
 import { apiFetch } from "@/lib/api-client";
@@ -46,6 +46,8 @@ function Panes({ userId, email, firstName, lastName }: Account) {
   useLeaveOnAccountChange(userId);
   useRefreshOnRevision();
   const announcement = useStatusAnnouncement();
+  const [waiting, setWaiting] = useState<Waiting>("no");
+  const glow = waiting === "first";
   const [notice, setNotice] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const wide = useWide();
@@ -159,8 +161,16 @@ function Panes({ userId, email, firstName, lastName }: Account) {
           <Library onNotice={setNotice} rail={collapsed} />
         </div>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-1 px-3">
+      {/* isolate: the glow sits behind this column's content but never over the sidebar. */}
+      <div className="relative isolate flex min-w-0 flex-1 flex-col">
+        <div aria-hidden data-on={glow || undefined} className="top-glow" />
+        {/* Transparent at once when the glow starts; the background returns after its fade-out. */}
+        <header
+          className={cn(
+            "flex h-14 shrink-0 items-center gap-1 px-3 transition-[background-color] duration-0",
+            glow ? "bg-transparent" : "bg-background delay-800",
+          )}
+        >
           <Sheet>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" className="md:hidden" aria-label="Documents">
@@ -189,8 +199,14 @@ function Panes({ userId, email, firstName, lastName }: Account) {
           </div>
         </header>
         {noticeBar}
-        <main ref={main} className="flex min-h-0 flex-1 flex-col">
-          <Chat key={chatKey} onCite={showSource} firstName={firstName} onNotice={setNotice} />
+        <main ref={main} aria-busy={waiting !== "no"} className="flex min-h-0 flex-1 flex-col">
+          <Chat
+            key={chatKey}
+            onCite={showSource}
+            firstName={firstName}
+            onNotice={setNotice}
+            onWaitingChange={setWaiting}
+          />
         </main>
       </div>
       <Sheet

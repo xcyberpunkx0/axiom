@@ -76,15 +76,19 @@ function suggestions(documents: DocumentDto[] | undefined): string[] {
 }
 
 type OnCite = (citations: Citation[], n: number) => void;
+export type Waiting = "no" | "first" | "later";
 
 export function Chat({
   onCite,
   firstName,
   onNotice,
+  onWaitingChange,
 }: {
   onCite?: OnCite;
   firstName: string;
   onNotice: OnNotice;
+  /** Told when an answer starts and stops pending: aria-busy, and the glow for a chat's first question. */
+  onWaitingChange?: (waiting: Waiting) => void;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
@@ -102,6 +106,12 @@ export function Chat({
 
   const last = turns.at(-1);
   const running = !!last && !last.answer && !last.error && !last.stopped;
+  const waiting: Waiting = !running ? "no" : turns.length === 1 ? "first" : "later";
+  // Cleared on unmount too: a new chat replaces this one and aria-busy must not stay on.
+  useEffect(() => {
+    onWaitingChange?.(waiting);
+    return () => onWaitingChange?.("no");
+  }, [waiting, onWaitingChange]);
 
   // Leaving the workspace stops the answer, and the work behind it on the server.
   useEffect(() => () => request.current?.abort(), []);
@@ -382,9 +392,8 @@ function Composer({
   return (
     <form data-flip-id="composer" onSubmit={onSubmit} className="space-y-2">
       <div
-        data-running={running}
         data-multiline={multiline && !!draft}
-        className="composer-ring flex min-h-14 items-end gap-1 p-2"
+        className="composer flex min-h-14 items-end gap-1 p-2"
       >
         <FileButton
           type="button"
@@ -454,6 +463,7 @@ function TurnView({
 }) {
   const question = useRef<HTMLDivElement>(null);
   useMotion((reduce) => void enter(question.current, reduce, {}, 8), { scope: question });
+  const pending = !turn.answer && !turn.error && !turn.stopped;
 
   return (
     <section aria-label={turn.question} className="space-y-4">
@@ -499,7 +509,7 @@ function TurnView({
           </Button>
         </div>
       )}
-      {!turn.answer && !turn.error && !turn.stopped && <Stages stages={turn.stages} />}
+      {pending && <Stages stages={turn.stages} />}
     </section>
   );
 }
@@ -645,21 +655,9 @@ function CopyButton({ text }: { text: string }) {
 function Stages({ stages }: { stages: ChatStatusEvent[] }) {
   const current = stages.at(-1)?.message ?? "Sending your question";
   return (
-    <p className="flex items-center gap-2 text-muted-foreground">
-      <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+    <p className="text-muted-foreground">
       <span key={current} className="animate-in duration-200 fade-in">
-        {current}
-      </span>
-      <span aria-hidden className="ml-1 flex gap-1">
-        {[0, 1, 2, 3].map((i) => (
-          <span
-            key={i}
-            className={cn(
-              "size-1 rounded-full bg-border transition-colors",
-              i < stages.length && "bg-foreground/70",
-            )}
-          />
-        ))}
+        <span className="shimmer-text">{current}</span>
       </span>
     </p>
   );

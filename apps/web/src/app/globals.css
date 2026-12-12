@@ -57,7 +57,7 @@
 }
 
 /* Neutral greys. Solid blue means "verified": links, citation numbers, primary buttons, focus.
-   The gradient is decoration only (headline words, glow, composer ring), never on evidence. */
+   The gradient is decoration only (headline words, glow), never on evidence. */
 :root {
   color-scheme: light;
   --radius: 12px;
@@ -84,7 +84,6 @@
   /* Composer and chips; sidebar hover and active. */
   --surface: #f0f1f4;
   --fill: #e9eef6;
-  --composer-edge: #e3e3e6;
   /* Primary buttons are ink, not blue: blue means "verified". */
   --cta: #1f1f1f;
   --cta-foreground: #ffffff;
@@ -127,7 +126,6 @@
   --ring: #8aa8ff;
   --surface: #1e1f22;
   --fill: #1f2023;
-  --composer-edge: #2a2b2f;
   --cta: #ffffff;
   --cta-foreground: #0e0e10;
   --highlight: rgb(250 204 21 / 25%);
@@ -178,70 +176,25 @@
   opacity: 0.25;
 }
 
-/* The composer's 1px edge is two backgrounds on the pill itself, so it stays even at any zoom.
-   Plain at rest, the gradient fades in on focus, and it turns while an answer is generated. The
-   stops are registered colours so the fade can interpolate; a gradient image cannot. */
-@property --ring-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-@property --edge-a {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-@property --edge-b {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-@property --edge-c {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-.composer-ring {
-  --edge-a: var(--composer-edge);
-  --edge-b: var(--composer-edge);
-  --edge-c: var(--composer-edge);
-  border: 1px solid transparent;
+/* The composer is a filled pill with no border. Focus lifts the fill and adds a soft shadow; that
+   lift is its focus indicator. Generating changes nothing here. */
+.composer {
   border-radius: 28px;
-  background:
-    linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(90deg, var(--edge-a), var(--edge-b), var(--edge-c)) border-box;
+  background: var(--surface);
   transition:
-    --edge-a 200ms ease,
-    --edge-b 200ms ease,
-    --edge-c 200ms ease;
+    background-color 150ms ease,
+    box-shadow 150ms ease;
 }
-.composer-ring[data-multiline="true"] {
+.composer[data-multiline="true"] {
   border-radius: 24px;
 }
-.composer-ring:focus-within,
-.composer-ring[data-running="true"] {
-  --edge-a: #3b82f6;
-  --edge-b: #8b5cf6;
-  --edge-c: #ec6a8c;
+.composer:focus-within {
+  background: #e9ebef;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 8%);
 }
-/* Under reduced motion the global rule below stops the turn, leaving the ring static. */
-.composer-ring[data-running="true"] {
-  background:
-    linear-gradient(var(--surface), var(--surface)) padding-box,
-    conic-gradient(
-        from var(--ring-angle),
-        var(--edge-a),
-        var(--edge-b),
-        var(--edge-c),
-        var(--edge-a)
-      )
-      border-box;
-  animation: ring-turn 3s linear infinite;
-}
-@keyframes ring-turn {
-  to {
-    --ring-angle: 360deg;
-  }
+.dark .composer:focus-within {
+  background: #26272b;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 25%);
 }
 
 /* Primary call to action: a gradient glow fades in behind it on hover and its arrow moves.
@@ -315,6 +268,13 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+    /* The top glow still fades in and out; only its colour and shape stop (static blue). */
+    .top-glow {
+      transition-duration: 800ms !important;
+    }
+    .top-glow[data-on] {
+      transition-duration: 500ms !important;
+    }
   }
 }
 
@@ -323,6 +283,32 @@
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* The status line while an answer is generated: a colour band sweeps through muted text. Each end
+   of the loop shows only muted text, so it repeats without a jump. Reduced motion: plain muted. */
+.shimmer-text {
+  background: linear-gradient(
+    90deg,
+    var(--shimmer-base, var(--muted-foreground)) 33%,
+    var(--shimmer-1, #3b82f6) 44%,
+    var(--shimmer-2, #8b5cf6) 50%,
+    var(--shimmer-3, #ec6a8c) 56%,
+    var(--shimmer-base, var(--muted-foreground)) 67%
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
 }
 
 /* A verified answer, word by word. Inline-block on the word only: the spaces between words stay
@@ -345,5 +331,155 @@
   from {
     opacity: 0;
     transform: scale(0.8);
+  }
+}
+
+/* Light from the top edge while a chat's first answer is pending, like Gemini's thinking state.
+   One glow whose colour walks blue, red, yellow, green (1.25s each, continuous crossfade) while
+   its shape morphs: a main lobe and a second smaller one drift and stretch along the top edge over
+   a faint full-width wash. Colour (5s) and shape (3.5s) run on different periods so the pattern
+   never repeats in lockstep. Red and yellow are weaker and reach only ~30vh (blue and green ~45vh)
+   so text stays readable. Layer strengths 0.6 / 0.4 / 0.25 of --glow-top composite to at most
+   about --glow-top where they overlap. Fades 500ms in / 800ms out; side vignette darkens edges. */
+@property --glow {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #4285f4;
+}
+/* 1 on blue and green, 0 on red and yellow: picks the strength between --cool and --warm. */
+@property --glow-k {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --glow-reach {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 45vh;
+}
+@property --x1 {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 38%;
+}
+@property --w1 {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 55%;
+}
+@property --x2 {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 72%;
+}
+@property --w2 {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 32%;
+}
+.top-glow {
+  --cool: 26%;
+  --warm: 26%;
+  --glow-top: calc(var(--warm) + (var(--cool) - var(--warm)) * var(--glow-k));
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 50vh;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 800ms ease-out;
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--background) 70%, transparent),
+      transparent 22% 78%,
+      color-mix(in srgb, var(--background) 70%, transparent)
+    ),
+    radial-gradient(
+      var(--w1) var(--glow-reach) at var(--x1) 0,
+      color-mix(in srgb, var(--glow) calc(var(--glow-top) * 0.6), transparent),
+      color-mix(in srgb, var(--glow) calc(var(--glow-top) * 0.25), transparent) 45%,
+      transparent
+    ),
+    radial-gradient(
+      var(--w2) calc(var(--glow-reach) * 0.75) at var(--x2) 0,
+      color-mix(in srgb, var(--glow) calc(var(--glow-top) * 0.4), transparent),
+      transparent
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--glow) calc(var(--glow-top) * 0.25), transparent),
+      transparent calc(var(--glow-reach) * 0.6)
+    );
+  animation:
+    glow-cycle 5s ease-in-out infinite,
+    glow-shape 3.5s ease-in-out infinite alternate;
+}
+.dark .top-glow {
+  --cool: 100%;
+  --warm: 55%;
+}
+.top-glow:not([data-on]) {
+  animation-play-state: paused;
+}
+.top-glow[data-on] {
+  opacity: 1;
+  transition-duration: 500ms;
+}
+/* On the lit band the status keeps 4.5:1 against the glow's strongest colour (measured from
+   rendered pixels across the whole cycle): foreground instead of muted grey, and a deeper (light)
+   or paler (dark) sweep. */
+.top-glow[data-on] ~ main .shimmer-text {
+  --shimmer-base: var(--foreground);
+  --shimmer-1: #1d4ed8;
+  --shimmer-2: #6d28d9;
+  --shimmer-3: #be185d;
+}
+.dark .top-glow[data-on] ~ main .shimmer-text {
+  --shimmer-1: #bfdbfe;
+  --shimmer-2: #ddd6fe;
+  --shimmer-3: #fbcfe8;
+}
+@keyframes glow-cycle {
+  0%,
+  100% {
+    --glow: #4285f4;
+    --glow-k: 1;
+    --glow-reach: 45vh;
+  }
+  25% {
+    --glow: #ea4335;
+    --glow-k: 0;
+    --glow-reach: 30vh;
+  }
+  50% {
+    --glow: #fbbc05;
+    --glow-k: 0;
+    --glow-reach: 30vh;
+  }
+  75% {
+    --glow: #34a853;
+    --glow-k: 1;
+    --glow-reach: 45vh;
+  }
+}
+@keyframes glow-shape {
+  33% {
+    --x1: 58%;
+    --w1: 42%;
+    --x2: 24%;
+    --w2: 40%;
+  }
+  66% {
+    --x1: 30%;
+    --w1: 66%;
+    --x2: 80%;
+    --w2: 26%;
+  }
+  100% {
+    --x1: 50%;
+    --w1: 48%;
+    --x2: 34%;
+    --w2: 36%;
   }
 }
