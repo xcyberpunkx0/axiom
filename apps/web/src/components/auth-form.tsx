@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { LogoMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
-import { NAME_MAX_LENGTH } from "@/lib/profile";
+import { NAME_MAX_LENGTH, nameError } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
 
 // Matches the minimum password length configured in Supabase Auth.
@@ -14,7 +14,7 @@ const MIN_PASSWORD_LENGTH = 8;
 
 type Mode = "login" | "signup";
 
-const FIELD =
+export const FIELD =
   "h-10 rounded-full border border-input bg-background px-4 font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 const COPY: Record<
@@ -51,8 +51,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     const firstName = String(form.get("first_name") ?? "").trim();
     const lastName = String(form.get("last_name") ?? "").trim();
 
-    if (mode === "signup" && (!firstName || !lastName)) {
-      setError("Enter your first and last name.");
+    const invalidName = mode === "signup" && nameError(firstName, lastName);
+    if (invalidName) {
+      setError(invalidName);
       return;
     }
     if (mode === "signup" && password.length < MIN_PASSWORD_LENGTH) {

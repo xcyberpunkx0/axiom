@@ -26,7 +26,7 @@ import { DOCUMENTS_KEY, statusChanges, useDocuments } from "@/lib/documents";
 import { gsap, reducedMotion } from "@/lib/motion";
 import { createClient } from "@/lib/supabase/client";
 
-type Account = { userId: string; email: string; firstName: string; fullName: string };
+type Account = { userId: string; email: string; firstName: string; lastName: string };
 
 export function Workspace(props: Account) {
   // Created here, not at the root, so signing out discards everything it cached.
@@ -41,7 +41,7 @@ export function Workspace(props: Account) {
   );
 }
 
-function Panes({ userId, email, firstName, fullName }: Account) {
+function Panes({ userId, email, firstName, lastName }: Account) {
   useLeaveOnAccountChange(userId);
   useRefreshOnRevision();
   const announcement = useStatusAnnouncement();
@@ -183,7 +183,7 @@ function Panes({ userId, email, firstName, fullName }: Account) {
             >
               <SquarePen />
             </Button>
-            <UserMenu email={email} name={fullName} />
+            <UserMenu email={email} firstName={firstName} lastName={lastName} />
           </div>
         </header>
         {noticeBar}

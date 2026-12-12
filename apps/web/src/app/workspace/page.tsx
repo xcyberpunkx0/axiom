@@ -10,7 +10,6 @@ export default async function WorkspacePage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const email = user.email ?? "";
-  const { first, full } = displayName(user.user_metadata, email);
-  return <Workspace userId={user.id} email={email} firstName={first} fullName={full} />;
+  const { first, last } = displayName(user.user_metadata);
+  return <Workspace userId={user.id} email={user.email ?? ""} firstName={first} lastName={last} />;
 }

@@ -40,7 +40,7 @@ function DropdownMenuLabel({
 }
 
 const ITEM =
-  "flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 outline-none select-none data-highlighted:bg-muted [&_svg]:size-4 [&_svg]:text-muted-foreground";
+  "flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 outline-none select-none data-highlighted:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:text-muted-foreground";
 
 function DropdownMenuItem({
   className,

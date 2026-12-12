@@ -1,21 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { displayName } from "./profile";
+import { displayName, nameError } from "./profile";
 
 describe("displayName", () => {
-  it("uses the names given at sign-up", () => {
-    expect(displayName({ first_name: " Ada ", last_name: "Lovelace" }, "x@y.z")).toEqual({
+  it("uses the stored names, trimmed", () => {
+    expect(displayName({ first_name: " Ada ", last_name: "Lovelace" })).toEqual({
       first: "Ada",
-      full: "Ada Lovelace",
+      last: "Lovelace",
     });
   });
 
-  it("falls back to the email for accounts without names", () => {
-    expect(displayName({}, "grace.hopper@navy.mil")).toEqual({ first: "Grace", full: "" });
-    expect(displayName(undefined, "")).toEqual({ first: "", full: "" });
+  it("never derives a name from the email: no usable first name means none", () => {
+    expect(displayName({})).toEqual({ first: "", last: "" });
+    expect(displayName(undefined)).toEqual({ first: "", last: "" });
+    expect(displayName({ first_name: "   " }).first).toBe("");
+    expect(displayName({ first_name: "a".repeat(51) }).first).toBe("");
   });
+});
 
-  it("ignores blank or oversized names", () => {
-    expect(displayName({ first_name: "   " }, "alan@x.y").first).toBe("Alan");
-    expect(displayName({ first_name: "a".repeat(51) }, "alan@x.y").first).toBe("Alan");
+describe("nameError", () => {
+  it("needs both names after trimming", () => {
+    expect(nameError("Ada", "Lovelace")).toBeNull();
+    expect(nameError("  ", "Lovelace")).toBe("Enter your first and last name.");
+    expect(nameError("Ada", "")).toBe("Enter your first and last name.");
   });
 });

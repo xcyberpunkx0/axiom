@@ -310,7 +310,7 @@ function Welcome({
           <div data-welcome className="space-y-3 text-center">
             <h2 className="text-4xl tracking-tight sm:text-5xl">
               <span data-word className="inline-block">
-                {name ? "Hi," : "Hi"}
+                {name ? "Hi," : "Hi there"}
               </span>
               {name && (
                 <>
@@ -381,7 +381,7 @@ function Composer({
       <div
         data-running={running}
         data-multiline={multiline && !!draft}
-        className="composer-ring flex min-h-14 items-end gap-1 p-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
+        className="composer-ring flex min-h-14 items-end gap-1 p-2"
       >
         <FileButton
           type="button"

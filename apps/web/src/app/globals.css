@@ -84,6 +84,7 @@
   /* Composer and chips; sidebar hover and active. */
   --surface: #f0f1f4;
   --fill: #e9eef6;
+  --composer-edge: #e3e3e6;
   /* Primary buttons are ink, not blue: blue means "verified". */
   --cta: #1f1f1f;
   --cta-foreground: #ffffff;
@@ -117,6 +118,7 @@
   --ring: #8aa8ff;
   --surface: #1e1f22;
   --fill: #1f2023;
+  --composer-edge: #2a2b2f;
   --cta: #ffffff;
   --cta-foreground: #0e0e10;
   --highlight: rgb(250 204 21 / 25%);
@@ -160,26 +162,64 @@
   opacity: 0.25;
 }
 
-/* The composer pill and its 1px gradient hairline. It turns only while an answer is generated. */
+/* The composer's 1px edge is two backgrounds on the pill itself, so it stays even at any zoom.
+   Plain at rest, the gradient fades in on focus, and it turns while an answer is generated. The
+   stops are registered colours so the fade can interpolate; a gradient image cannot. */
 @property --ring-angle {
   syntax: "<angle>";
   inherits: false;
   initial-value: 0deg;
 }
+@property --edge-a {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --edge-b {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --edge-c {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
 .composer-ring {
+  --edge-a: var(--composer-edge);
+  --edge-b: var(--composer-edge);
+  --edge-c: var(--composer-edge);
   border: 1px solid transparent;
   border-radius: 28px;
   background:
     linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(90deg, #3b82f6, #8b5cf6, #ec6a8c) border-box;
+    linear-gradient(90deg, var(--edge-a), var(--edge-b), var(--edge-c)) border-box;
+  transition:
+    --edge-a 200ms ease,
+    --edge-b 200ms ease,
+    --edge-c 200ms ease;
 }
 .composer-ring[data-multiline="true"] {
   border-radius: 24px;
 }
+.composer-ring:focus-within,
+.composer-ring[data-running="true"] {
+  --edge-a: #3b82f6;
+  --edge-b: #8b5cf6;
+  --edge-c: #ec6a8c;
+}
+/* Under reduced motion the global rule below stops the turn, leaving the ring static. */
 .composer-ring[data-running="true"] {
   background:
     linear-gradient(var(--surface), var(--surface)) padding-box,
-    conic-gradient(from var(--ring-angle), #3b82f6, #8b5cf6, #ec6a8c, #3b82f6) border-box;
+    conic-gradient(
+        from var(--ring-angle),
+        var(--edge-a),
+        var(--edge-b),
+        var(--edge-c),
+        var(--edge-a)
+      )
+      border-box;
   animation: ring-turn 3s linear infinite;
 }
 @keyframes ring-turn {
