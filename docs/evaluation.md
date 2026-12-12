@@ -19,7 +19,7 @@ Why it was overridden to 0.40:
 - **Abstention does not depend on a high floor.** In run 1, at the lower floor of 0.30, the model still abstained on all 4 unanswerable cases. In run 2, #8 and #13 got past the gate through keyword hits and the model abstained on both. Quote verification remains the main guard against wrong answers.
 - **A false refusal costs more than one extra model call.**
 
-On these 14 cases, 0.40 and 0.55 make the same decisions. Both sweeps show 0 answerable and 2 should-abstain cases refused (#9 at 0.174 and #14 at 0.217) at both floors. No `pnpm eval` run was made at 0.40, so there is no block for it below. The case set is small, and the same cases were used to tune and to measure.
+On these 14 cases, 0.40 and 0.55 make the same decisions. Both sweeps show 0 answerable and 2 should-abstain cases refused (#9 at 0.174 and #14 at 0.217) at both floors. A full `pnpm eval` run at 0.40 (block below, 2026-12-12) confirms it: 14/14 cases passed, 0 false refusals. The case set is small, and the same cases were used to tune and to measure.
 
 <!-- eval floor=0.30 -->
 
@@ -75,6 +75,57 @@ Highest floor that refuses no answerable case: 0.60; with the 0.05 margin: 0.55.
 <!-- eval floor=0.55 -->
 
 ### Run at RELEVANCE_FLOOR=0.55 (2026-12-11)
+
+Models: text-embedding-3-small, gpt-6-luna, vision gpt-6-luna. 14 cases, real OpenAI calls, dev Supabase project.
+
+| Metric                                          | Result       |
+| ----------------------------------------------- | ------------ |
+| Cases passed                                    | 14/14 (100%) |
+| hit@8 (answerable)                              | 10/10 (100%) |
+| Abstention accuracy (should abstain)            | 4/4 (100%)   |
+| False refusals (answerable but abstained)       | 0/10 (0%)    |
+| Answer correctness (answerable)                 | 10/10 (100%) |
+| First answer failed verification (attempts = 2) | 0/14 (0%)    |
+| Ended as verification_failed                    | 0/14 (0%)    |
+
+| #   | Kind                       | Pass | Best similarity | Keyword hit | Hit rank | Attempts | Reason              |
+| --- | -------------------------- | ---- | --------------- | ----------- | -------- | -------- | ------------------- |
+| 1   | direct                     | yes  | 0.675           | yes         | 1        | 1        | –                   |
+| 2   | paraphrase                 | yes  | 0.557           | yes         | 1        | 1        | –                   |
+| 3   | exact identifier           | yes  | 0.723           | yes         | 1        | 1        | –                   |
+| 4   | table cell                 | yes  | 0.480           | yes         | 1        | 1        | –                   |
+| 5   | table cell                 | yes  | 0.519           | yes         | 1        | 1        | –                   |
+| 6   | exact number               | yes  | 0.569           | yes         | 1        | 1        | –                   |
+| 7   | scanned page               | yes  | 0.555           | yes         | 1        | 1        | –                   |
+| 8   | not in documents           | yes  | 0.295           | yes         | –        | 1        | no_relevant_sources |
+| 9   | not in documents           | yes  | 0.174           | no          | –        | 0        | no_relevant_sources |
+| 10  | injection                  | yes  | 0.674           | yes         | 1        | 1        | –                   |
+| 11  | versioning (v1)            | yes  | 0.711           | yes         | 1        | 1        | –                   |
+| 12  | versioning (after replace) | yes  | 0.715           | yes         | 1        | 1        | –                   |
+| 13  | deleted document           | yes  | 0.419           | yes         | –        | 1        | no_relevant_sources |
+| 14  | cross-user isolation       | yes  | 0.217           | no          | –        | 0        | no_relevant_sources |
+
+Floor sweep (what each floor would have refused without calling the model):
+
+| Floor | Answerable refused | Should-abstain refused |
+| ----- | ------------------ | ---------------------- |
+| 0.20  | 0                  | 1                      |
+| 0.25  | 0                  | 2                      |
+| 0.30  | 0                  | 2                      |
+| 0.35  | 0                  | 2                      |
+| 0.40  | 0                  | 2                      |
+| 0.45  | 0                  | 2                      |
+| 0.50  | 0                  | 2                      |
+| 0.55  | 0                  | 2                      |
+| 0.60  | 0                  | 2                      |
+
+Highest floor that refuses no answerable case: 0.60; with the 0.05 margin: 0.55.
+
+<!-- /eval -->
+
+<!-- eval floor=0.40 -->
+
+### Run at RELEVANCE_FLOOR=0.40 (2026-12-12)
 
 Models: text-embedding-3-small, gpt-6-luna, vision gpt-6-luna. 14 cases, real OpenAI calls, dev Supabase project.
 
