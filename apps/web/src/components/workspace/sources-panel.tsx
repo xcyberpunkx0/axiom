@@ -11,7 +11,7 @@ import { useMotion } from "@/lib/motion";
 
 /** The numbered chip: the same number marks a claim and its passage. */
 export const citationChip =
-  "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/12 px-1.5 text-[11px] font-semibold text-primary tabular-nums";
+  "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/8 px-1.5 text-[11px] font-semibold text-primary tabular-nums";
 
 export function SourcesPanel({
   citations,
@@ -59,12 +59,12 @@ export function SourcesPanel({
             ref={isSelected ? selectedItem : undefined}
             data-selected={isSelected}
             tabIndex={-1}
-            className="relative space-y-3 rounded-2xl bg-card p-4 shadow-soft ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring data-[selected=true]:ring-2 data-[selected=true]:ring-primary/50"
+            className="relative space-y-3 rounded-2xl bg-card p-4 shadow-soft ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring data-[selected=true]:ring-2 data-[selected=true]:ring-foreground/25"
           >
             <span
               data-pulse
               aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-2xl bg-primary/10 opacity-0"
+              className="pointer-events-none absolute inset-0 rounded-2xl bg-foreground/6 opacity-0"
             />
             <div className="flex items-start gap-2">
               <span className={citationChip}>{citation.n}</span>
@@ -75,8 +75,8 @@ export function SourcesPanel({
                 </p>
               </div>
             </div>
-            <blockquote className="rounded-r-lg border-l-2 border-primary bg-primary/8 py-2 pr-3 pl-3 leading-relaxed whitespace-pre-wrap">
-              {citation.excerpt}
+            <blockquote className="border-l-2 border-primary py-1 pl-3 leading-relaxed whitespace-pre-wrap">
+              <mark className="verified">{citation.excerpt}</mark>
             </blockquote>
             {citation.extractionMethod === "vision" && (
               <p className="flex items-start gap-1.5 rounded-lg bg-warning/10 px-2 py-1.5 text-xs text-warning">

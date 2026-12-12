@@ -95,7 +95,7 @@ export default function HomePage() {
               aria-hidden
               className="pointer-events-none absolute top-1/2 left-1/2 -z-10 h-64 w-[min(42rem,90vw)] -translate-1/2 rounded-full bg-glow blur-[90px]"
             />
-            <h1 className="text-5xl font-semibold tracking-tight text-balance sm:text-7xl">
+            <h1 className="font-serif text-6xl leading-none font-normal tracking-[-0.02em] text-balance sm:text-8xl">
               Answers you can prove.
             </h1>
             <p className="max-w-xl text-lg text-pretty text-muted-foreground">
@@ -141,7 +141,7 @@ export default function HomePage() {
             {STEPS.map(({ icon: Icon, title, text }, i) => (
               <li key={title} data-enter="card" className="space-y-2">
                 <div className="flex items-center gap-3">
-                  <span className="grid size-9 place-items-center rounded-full bg-primary/10 text-primary">
+                  <span className="grid size-9 place-items-center rounded-full bg-muted text-foreground">
                     <Icon aria-hidden className="size-4" />
                   </span>
                   <span className="text-sm text-muted-foreground tabular-nums">Step {i + 1}</span>
@@ -158,9 +158,9 @@ export default function HomePage() {
             <li
               key={title}
               data-enter="card"
-              className="space-y-2 rounded-2xl border bg-card/60 p-5 transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--ring),0_10px_40px_var(--glow)]"
+              className="space-y-2 rounded-2xl border bg-card/60 p-5 transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--input),0_10px_40px_var(--glow)]"
             >
-              <Icon aria-hidden className="size-5 text-primary" />
+              <Icon aria-hidden className="size-5 text-foreground" />
               <h2 className="font-medium">{title}</h2>
               <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
             </li>
@@ -198,7 +198,7 @@ function Preview() {
         </p>
         <p className="leading-relaxed">
           Employees get 22 days of annual leave.{" "}
-          <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-primary/12 px-1.5 align-[1px] text-xs font-medium text-primary tabular-nums">
+          <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-primary/8 px-1.5 align-[1px] text-xs font-medium text-primary tabular-nums">
             1
           </span>
         </p>
@@ -206,9 +206,11 @@ function Preview() {
           <p className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">Leave Policy</span> · v2 · page 4
           </p>
-          <blockquote className="border-l-2 border-primary bg-primary/8 py-2 pr-3 pl-3 text-sm leading-relaxed">
-            Full-time employees are entitled to 22 working days of paid annual leave per calendar
-            year.
+          <blockquote className="border-l-2 border-primary py-1 pl-3 text-sm leading-relaxed">
+            <mark className="verified">
+              Full-time employees are entitled to 22 working days of paid annual leave per calendar
+              year.
+            </mark>
           </blockquote>
         </div>
       </div>

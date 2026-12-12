@@ -198,7 +198,7 @@ export function Chat({
   );
 }
 
-/** The ambient teal glow behind the composer. */
+/** The soft ambient glow behind the composer. */
 function Glow({ className }: { className?: string }) {
   return (
     <div
@@ -242,7 +242,7 @@ function Welcome({
       <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center gap-8 px-4 py-10">
         {documents !== undefined && (
           <div data-greet className="space-y-2 text-center">
-            <h2 className="text-3xl font-semibold tracking-tight text-primary sm:text-4xl">
+            <h2 className="font-serif text-4xl leading-none font-normal tracking-[-0.02em] sm:text-5xl">
               Hi, {name}
             </h2>
             <p className="text-base text-muted-foreground">
@@ -478,7 +478,7 @@ function Answer({
                   onClick={() => onCite?.(answer.citations, n)}
                   className={cn(
                     citationChip,
-                    "mx-0.5 -translate-y-px align-middle outline-none hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring",
+                    "mx-0.5 -translate-y-px align-middle outline-none hover:ring-1 hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-ring",
                   )}
                 >
                   {n}
@@ -537,7 +537,7 @@ function Stages({ stages }: { stages: ChatStatusEvent[] }) {
             key={i}
             className={cn(
               "size-1 rounded-full bg-border transition-colors",
-              i < stages.length && "bg-primary",
+              i < stages.length && "bg-foreground/70",
             )}
           />
         ))}

@@ -108,7 +108,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           {copy.alt}{" "}
           <Link
             href={copy.altHref}
-            className="font-medium text-primary underline underline-offset-4"
+            className="font-medium text-foreground underline underline-offset-4"
           >
             {copy.altLabel}
           </Link>

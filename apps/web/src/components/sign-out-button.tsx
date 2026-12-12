@@ -26,7 +26,7 @@ export function UserMenu({ email }: { email: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Account: ${email}`}
-        className="grid size-8 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground uppercase outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="grid size-8 place-items-center rounded-full bg-foreground text-sm font-medium text-background uppercase outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {email.charAt(0) || "?"}
       </DropdownMenuTrigger>

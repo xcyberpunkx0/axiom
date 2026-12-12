@@ -193,11 +193,11 @@ export function DropZone({ onNotice, className }: { onNotice: OnNotice; classNam
         if (file && !upload.disabled) checkFile(file, onNotice, upload.uploadFile);
       }}
       className={cn(
-        "flex flex-col items-center gap-2 rounded-2xl border border-dashed bg-card/60 px-6 py-8 text-center transition-colors data-[over=true]:border-primary data-[over=true]:bg-primary/5",
+        "flex flex-col items-center gap-2 rounded-2xl border border-dashed bg-card/60 px-6 py-8 text-center transition-colors data-[over=true]:border-foreground/40 data-[over=true]:bg-muted",
         className,
       )}
     >
-      <Upload aria-hidden className="mb-1 size-5 text-primary" />
+      <Upload aria-hidden className="mb-1 size-5 text-muted-foreground" />
       <p className="font-medium">Drop a PDF here</p>
       <p className="text-xs text-muted-foreground">Up to 20 MB and 100 pages.</p>
       <FileButton
