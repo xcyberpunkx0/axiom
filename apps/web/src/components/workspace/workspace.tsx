@@ -2,8 +2,11 @@
 
 import { WorkspaceRevisionResponse, type Citation } from "@axiom/contracts";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { SignOutButton } from "@/components/sign-out-button";
+import { cn } from "cn";
+import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Logo } from "@/components/logo";
+import { UserMenu } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -38,12 +41,13 @@ function Panes({ userId, email }: { userId: string; email: string }) {
   useRefreshOnRevision();
   const announcement = useStatusAnnouncement();
   const [notice, setNotice] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const wide = useWide();
 
-  const library = <Library onNotice={setNotice} />;
   const noticeBar = notice && (
-    <div className="flex items-start gap-2 border-b bg-muted px-4 py-2">
-      <p className="min-w-0 flex-1 wrap-anywhere">{notice}</p>
-      <Button variant="ghost" size="xs" onClick={() => setNotice(null)}>
+    <div className="mx-auto flex w-full max-w-[760px] items-start gap-2 px-4 pt-2">
+      <p className="min-w-0 flex-1 rounded-2xl bg-muted px-4 py-2 wrap-anywhere">{notice}</p>
+      <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>
         Dismiss
       </Button>
     </div>
@@ -61,85 +65,116 @@ function Panes({ userId, email }: { userId: string; email: string }) {
     setCited({ citations, selected });
     returnFocus.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    // Wide screens show the panel beside the chat already.
-    if (!window.matchMedia("(min-width: 1024px)").matches) setSourcesOpen(true);
+    setSourcesOpen(true);
   }
 
-  const sources = <SourcesPanel citations={cited.citations} selected={cited.selected} />;
-
   return (
-    <div className="flex h-dvh flex-col text-sm">
+    <div className="flex h-dvh bg-background text-sm">
+      <h1 className="sr-only">Axiom</h1>
       <p aria-live="polite" className="sr-only">
         {notice ?? announcement}
       </p>
-      <header className="flex h-12 shrink-0 items-center gap-1 border-b px-4">
-        <h1 className="mr-auto text-base font-semibold tracking-tight">Axiom</h1>
-        <Sheet>
-          <SheetTrigger asChild>
-            <Button variant="ghost" size="sm" className="md:hidden">
-              Documents
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="left" className="w-80 max-w-[85vw] gap-0">
-            <SheetTitle className="sr-only">Documents</SheetTitle>
-            <SheetDescription className="sr-only">Upload and manage your PDFs</SheetDescription>
-            {library}
-            {noticeBar}
-          </SheetContent>
-        </Sheet>
-        <Sheet
-          open={sourcesOpen}
-          onOpenChange={(open) => {
-            if (open) returnFocus.current = null;
-            setSourcesOpen(open);
+      <aside
+        aria-label="Documents"
+        className={cn(
+          "hidden shrink-0 flex-col overflow-hidden bg-sidebar transition-[width] duration-200 ease-out md:flex",
+          collapsed ? "w-16" : "w-70",
+        )}
+      >
+        <div className="flex h-14 shrink-0 items-center gap-2 px-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0 rounded-full"
+            aria-expanded={!collapsed}
+            aria-controls="documents-panel"
+            aria-label={collapsed ? "Expand documents" : "Collapse documents"}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </Button>
+          {!collapsed && <Logo />}
+        </div>
+        <div id="documents-panel" className="flex min-h-0 flex-1">
+          <Library onNotice={setNotice} rail={collapsed} />
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center gap-1 px-3">
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full md:hidden"
+                aria-label="Documents"
+              >
+                <Menu />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-80 max-w-[85vw] gap-0 bg-sidebar">
+              <SheetTitle className="sr-only">Documents</SheetTitle>
+              <SheetDescription className="sr-only">Upload and manage your PDFs</SheetDescription>
+              <Library onNotice={setNotice} />
+            </SheetContent>
+          </Sheet>
+          <Logo className="md:hidden" />
+          <div className="ml-auto">
+            <UserMenu email={email} />
+          </div>
+        </header>
+        {noticeBar}
+        <main className="flex min-h-0 flex-1 flex-col">
+          <Chat onCite={showSource} email={email} onNotice={setNotice} />
+        </main>
+      </div>
+      <Sheet
+        open={sourcesOpen}
+        onOpenChange={(open) => {
+          if (open) returnFocus.current = null;
+          setSourcesOpen(open);
+        }}
+      >
+        <SheetContent
+          ref={drawer}
+          side={wide ? "right" : "bottom"}
+          className={cn(
+            "gap-0 bg-background",
+            wide ? "w-[420px] max-w-[90vw] sm:max-w-[420px]" : "max-h-[85dvh] rounded-t-2xl",
+          )}
+          onOpenAutoFocus={(event) => {
+            const source = drawer.current?.querySelector<HTMLElement>("[data-selected=true]");
+            if (!source) return;
+            event.preventDefault();
+            source.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (!returnFocus.current?.isConnected) return;
+            event.preventDefault();
+            returnFocus.current.focus();
           }}
         >
-          <SheetTrigger asChild>
-            <Button variant="ghost" size="sm" className="lg:hidden">
-              Sources
-            </Button>
-          </SheetTrigger>
-          <SheetContent
-            ref={drawer}
-            side="right"
-            className="w-96 max-w-[90vw] gap-0"
-            onOpenAutoFocus={(event) => {
-              const source = drawer.current?.querySelector<HTMLElement>("[data-selected=true]");
-              if (!source) return;
-              event.preventDefault();
-              source.focus();
-            }}
-            onCloseAutoFocus={(event) => {
-              if (!returnFocus.current?.isConnected) return;
-              event.preventDefault();
-              returnFocus.current.focus();
-            }}
-          >
-            <SheetTitle className="sr-only">Sources</SheetTitle>
-            <SheetDescription className="sr-only">
-              The passages behind the selected answer
-            </SheetDescription>
-            {sources}
-          </SheetContent>
-        </Sheet>
-        <span className="mx-2 hidden max-w-64 truncate text-muted-foreground sm:inline">
-          {email}
-        </span>
-        <SignOutButton />
-      </header>
-      {noticeBar}
-      <div className="flex min-h-0 flex-1">
-        <aside aria-label="Documents" className="hidden w-72 shrink-0 border-r md:flex">
-          {library}
-        </aside>
-        <main className="flex min-w-0 flex-1 flex-col">
-          <Chat onCite={showSource} />
-        </main>
-        <aside aria-label="Sources" className="hidden w-80 shrink-0 border-l lg:flex">
-          {sources}
-        </aside>
-      </div>
+          <SheetTitle className="px-4 pt-4 text-base font-semibold">Sources</SheetTitle>
+          <SheetDescription className="sr-only">
+            The passages behind the selected answer
+          </SheetDescription>
+          <SourcesPanel citations={cited.citations} selected={cited.selected} />
+        </SheetContent>
+      </Sheet>
     </div>
+  );
+}
+
+/** The sources panel slides in from the right on wide screens, up from the bottom on phones. */
+function useWide() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia("(min-width: 1024px)");
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia("(min-width: 1024px)").matches,
+    () => true,
   );
 }
 

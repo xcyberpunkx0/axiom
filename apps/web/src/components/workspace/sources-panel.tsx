@@ -1,14 +1,17 @@
 "use client";
 
 import { DocumentFileResponse, type Citation } from "@axiom/contracts";
+import gsap from "gsap";
+import { ExternalLink, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api-client";
 import { ApiError, errorMessage } from "@/lib/api-response";
+import { useMotion } from "@/lib/motion";
 
 /** The numbered chip: the same number marks a claim and its passage. */
 export const citationChip =
-  "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-sm bg-primary/10 px-1 text-[11px] font-medium text-primary tabular-nums";
+  "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/12 px-1.5 text-[11px] font-semibold text-primary tabular-nums";
 
 export function SourcesPanel({
   citations,
@@ -18,20 +21,36 @@ export function SourcesPanel({
   selected: number | null;
 }) {
   const selectedItem = useRef<HTMLLIElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     selectedItem.current?.scrollIntoView({ block: "nearest" });
   }, [citations, selected]);
+  // A short pulse on the source that was clicked. The ring that marks it stays either way.
+  useMotion(
+    (reduce) => {
+      const pulse = selectedItem.current?.querySelector("[data-pulse]");
+      if (!pulse || reduce) return;
+      gsap
+        .timeline()
+        .fromTo(pulse, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power2.out" })
+        .to(pulse, { opacity: 0, duration: 0.4, ease: "power2.out" });
+    },
+    { scope: list, dependencies: [citations, selected] },
+  );
 
   if (citations.length === 0) {
     return (
-      <p className="p-4 text-muted-foreground">
+      <p className="px-4 py-3 text-muted-foreground">
         Select a numbered citation in an answer to see the passage it comes from.
       </p>
     );
   }
 
   return (
-    <ul className="min-h-0 w-full flex-1 space-y-1 overflow-y-auto p-2 motion-safe:scroll-smooth in-data-[slot=sheet-content]:pt-12">
+    <ul
+      ref={list}
+      className="min-h-0 w-full flex-1 space-y-3 overflow-y-auto p-4 motion-safe:scroll-smooth"
+    >
       {citations.map((citation) => {
         const isSelected = citation.n === selected;
         return (
@@ -40,20 +59,28 @@ export function SourcesPanel({
             ref={isSelected ? selectedItem : undefined}
             data-selected={isSelected}
             tabIndex={-1}
-            className="space-y-2 rounded-md p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring data-[selected=true]:bg-primary/5"
+            className="relative space-y-3 rounded-2xl bg-card p-4 shadow-soft ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring data-[selected=true]:ring-2 data-[selected=true]:ring-primary/50"
           >
-            <div className="flex items-baseline gap-2">
+            <span
+              data-pulse
+              aria-hidden
+              className="pointer-events-none absolute inset-0 rounded-2xl bg-primary/10 opacity-0"
+            />
+            <div className="flex items-start gap-2">
               <span className={citationChip}>{citation.n}</span>
-              <h3 className="min-w-0 font-medium wrap-anywhere">{citation.documentTitle}</h3>
+              <div className="min-w-0">
+                <h3 className="font-medium wrap-anywhere">{citation.documentTitle}</h3>
+                <p className="text-xs text-muted-foreground">
+                  Version {citation.version}, page {citation.page}
+                </p>
+              </div>
             </div>
-            <p className="text-muted-foreground">
-              Version {citation.version}, page {citation.page}
-            </p>
-            <blockquote className="border-l-2 pl-3 whitespace-pre-wrap">
+            <blockquote className="rounded-r-lg border-l-2 border-primary bg-primary/8 py-2 pr-3 pl-3 leading-relaxed whitespace-pre-wrap">
               {citation.excerpt}
             </blockquote>
             {citation.extractionMethod === "vision" && (
-              <p className="text-xs text-warning">
+              <p className="flex items-start gap-1.5 rounded-lg bg-warning/10 px-2 py-1.5 text-xs text-warning">
+                <Sparkles aria-hidden className="mt-px size-3.5 shrink-0" />
                 AI-transcribed content. Verify against the original page.
               </p>
             )}
@@ -103,11 +130,12 @@ function OpenPage({ citation }: { citation: Citation }) {
       <Button
         variant="link"
         size="xs"
-        className="h-auto px-0"
+        className="h-auto gap-1 px-0"
         disabled={opening}
         onClick={() => void open()}
       >
         Open original page
+        <ExternalLink aria-hidden className="size-3" />
       </Button>
       <p aria-live="polite" className="text-xs text-destructive empty:hidden">
         {problem}
