@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "eval": "tsx eval/run.ts"
+    "eval": "tsx eval/run.ts",
+    "smoke": "tsx eval/smoke.ts"
   },
   "dependencies": {
     "@axiom/contracts": "workspace:*",
