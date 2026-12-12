@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { LogoMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
+import { NAME_MAX_LENGTH } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
 
 // Matches the minimum password length configured in Supabase Auth.
@@ -47,7 +48,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
+    const firstName = String(form.get("first_name") ?? "").trim();
+    const lastName = String(form.get("last_name") ?? "").trim();
 
+    if (mode === "signup" && (!firstName || !lastName)) {
+      setError("Enter your first and last name.");
+      return;
+    }
     if (mode === "signup" && password.length < MIN_PASSWORD_LENGTH) {
       setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
@@ -59,7 +66,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
     // Email confirmation is off, so signUp returns a session and signs the user in.
     const { error: authError } =
       mode === "signup"
-        ? await supabase.auth.signUp({ email, password })
+        ? await supabase.auth.signUp({
+            email,
+            password,
+            // Display only: shown in the greeting and the account menu, never used as identity.
+            options: { data: { first_name: firstName, last_name: lastName } },
+          })
         : await supabase.auth.signInWithPassword({ email, password });
 
     if (authError) {
@@ -79,6 +91,30 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">{copy.title}</h1>
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          {mode === "signup" && (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+                First name
+                <input
+                  name="first_name"
+                  required
+                  maxLength={NAME_MAX_LENGTH}
+                  autoComplete="given-name"
+                  className={FIELD}
+                />
+              </label>
+              <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+                Last name
+                <input
+                  name="last_name"
+                  required
+                  maxLength={NAME_MAX_LENGTH}
+                  autoComplete="family-name"
+                  className={FIELD}
+                />
+              </label>
+            </div>
+          )}
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Email
             <input name="email" type="email" required autoComplete="email" className={FIELD} />

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Workspace } from "@/components/workspace/workspace";
+import { displayName } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function WorkspacePage() {
@@ -9,5 +10,7 @@ export default async function WorkspacePage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  return <Workspace userId={user.id} email={user.email ?? ""} />;
+  const email = user.email ?? "";
+  const { first, full } = displayName(user.user_metadata, email);
+  return <Workspace userId={user.id} email={email} firstName={first} fullName={full} />;
 }

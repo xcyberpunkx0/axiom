@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 
 /* Radix marks open and closed with data-state; the shadcn components use these names. */
+/* Dark follows the .dark class that the theme script in layout.tsx sets, not the media query. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @custom-variant data-open {
   &:where([data-state="open"]) {
     @slot;
@@ -56,7 +59,7 @@
 /* Neutral greys. Solid blue means "verified": links, citation numbers, primary buttons, focus.
    The gradient is decoration only (headline words, glow, composer ring), never on evidence. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --radius: 12px;
   --background: #ffffff;
   --foreground: #1f1f1f;
@@ -90,35 +93,34 @@
   --gradient-text: linear-gradient(90deg, #2563eb, #7c3aed, #be185d);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0e0e10;
-    --foreground: #ededef;
-    --card: #17171a;
-    --sidebar: #17171a;
-    --popover: #17171a;
-    --popover-foreground: #ededef;
-    --primary: #8aa8ff;
-    --primary-foreground: #0e0e10;
-    --secondary: #17171a;
-    --secondary-foreground: #ededef;
-    --muted: #17171a;
-    --muted-foreground: #9a9aa2;
-    --accent: #202024;
-    --accent-foreground: #ededef;
-    --destructive: oklch(0.73 0.17 22);
-    --warning: oklch(0.8 0.13 75);
-    --success: oklch(0.78 0.14 155);
-    --border: #27272b;
-    --input: #3a3a40;
-    --ring: #8aa8ff;
-    --surface: #1e1f22;
-    --fill: #1f2023;
-    --cta: #ffffff;
-    --cta-foreground: #0e0e10;
-    --highlight: rgb(250 204 21 / 25%);
-    --gradient-text: var(--gradient);
-  }
+:root.dark {
+  color-scheme: dark;
+  --background: #0e0e10;
+  --foreground: #ededef;
+  --card: #17171a;
+  --sidebar: #17171a;
+  --popover: #17171a;
+  --popover-foreground: #ededef;
+  --primary: #8aa8ff;
+  --primary-foreground: #0e0e10;
+  --secondary: #17171a;
+  --secondary-foreground: #ededef;
+  --muted: #17171a;
+  --muted-foreground: #9a9aa2;
+  --accent: #202024;
+  --accent-foreground: #ededef;
+  --destructive: oklch(0.73 0.17 22);
+  --warning: oklch(0.8 0.13 75);
+  --success: oklch(0.78 0.14 155);
+  --border: #27272b;
+  --input: #3a3a40;
+  --ring: #8aa8ff;
+  --surface: #1e1f22;
+  --fill: #1f2023;
+  --cta: #ffffff;
+  --cta-foreground: #0e0e10;
+  --highlight: rgb(250 204 21 / 25%);
+  --gradient-text: var(--gradient);
 }
 
 /* A verified excerpt reads as highlighted text from the document, not as the AI's words. */
@@ -154,10 +156,8 @@
   filter: blur(120px);
   pointer-events: none;
 }
-@media (prefers-color-scheme: dark) {
-  .backdrop-glow {
-    opacity: 0.25;
-  }
+.dark .backdrop-glow {
+  opacity: 0.25;
 }
 
 /* The composer pill and its 1px gradient hairline. It turns only while an answer is generated. */

@@ -73,20 +73,15 @@ function suggestions(documents: DocumentDto[] | undefined): string[] {
   return PROMPTS.map((prompt, i) => prompt(titles[i % titles.length] ?? ""));
 }
 
-function firstName(email: string) {
-  const name = email.split("@")[0]?.split(/[._+-]/)[0] ?? "";
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
-
 type OnCite = (citations: Citation[], n: number) => void;
 
 export function Chat({
   onCite,
-  email,
+  firstName,
   onNotice,
 }: {
   onCite?: OnCite;
-  email: string;
+  firstName: string;
   onNotice: OnNotice;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -221,7 +216,7 @@ export function Chat({
       </p>
       {turns.length === 0 ? (
         <Welcome
-          email={email}
+          firstName={firstName}
           ready={!isPending}
           documents={documents}
           onAsk={start}
@@ -259,14 +254,14 @@ export function Chat({
 }
 
 function Welcome({
-  email,
+  firstName,
   ready,
   documents,
   onAsk,
   onNotice,
   composer,
 }: {
-  email: string;
+  firstName: string;
   ready: boolean;
   documents: DocumentDto[] | undefined;
   onAsk: (question: string) => void;
@@ -274,7 +269,7 @@ function Welcome({
   composer: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const name = firstName(email);
+  const name = firstName;
   const count = documents?.length;
   const empty = count === 0;
 

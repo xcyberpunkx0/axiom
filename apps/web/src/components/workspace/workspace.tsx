@@ -26,7 +26,9 @@ import { DOCUMENTS_KEY, statusChanges, useDocuments } from "@/lib/documents";
 import { gsap, reducedMotion } from "@/lib/motion";
 import { createClient } from "@/lib/supabase/client";
 
-export function Workspace(props: { userId: string; email: string }) {
+type Account = { userId: string; email: string; firstName: string; fullName: string };
+
+export function Workspace(props: Account) {
   // Created here, not at the root, so signing out discards everything it cached.
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } }),
@@ -39,7 +41,7 @@ export function Workspace(props: { userId: string; email: string }) {
   );
 }
 
-function Panes({ userId, email }: { userId: string; email: string }) {
+function Panes({ userId, email, firstName, fullName }: Account) {
   useLeaveOnAccountChange(userId);
   useRefreshOnRevision();
   const announcement = useStatusAnnouncement();
@@ -181,12 +183,12 @@ function Panes({ userId, email }: { userId: string; email: string }) {
             >
               <SquarePen />
             </Button>
-            <UserMenu email={email} />
+            <UserMenu email={email} name={fullName} />
           </div>
         </header>
         {noticeBar}
         <main ref={main} className="flex min-h-0 flex-1 flex-col">
-          <Chat key={chatKey} onCite={showSource} email={email} onNotice={setNotice} />
+          <Chat key={chatKey} onCite={showSource} firstName={firstName} onNotice={setNotice} />
         </main>
       </div>
       <Sheet
