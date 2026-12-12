@@ -30,6 +30,9 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-card: var(--card);
+  --color-sidebar: var(--sidebar);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -37,26 +40,31 @@
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+  --shadow-soft: 0 1px 2px oklch(0 0 0 / 4%), 0 6px 24px oklch(0 0 0 / 6%);
 }
 
 /* Teal (primary, accent, ring) marks actions and citations only. */
 :root {
   color-scheme: light dark;
   --radius: 0.5rem;
-  --background: oklch(1 0 0);
+  /* Soft off-white page; white raised surfaces; a slightly deeper sidebar. */
+  --background: oklch(0.985 0.002 190);
   --foreground: oklch(0.205 0 0);
+  --card: oklch(1 0 0);
+  --sidebar: oklch(0.962 0.004 190);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.205 0 0);
   --primary: oklch(0.511 0.096 186.4);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.5 0 0);
+  --muted: oklch(0.945 0.004 190);
+  --muted-foreground: oklch(0.48 0 0);
   --accent: oklch(0.953 0.051 180.8);
   --accent-foreground: oklch(0.437 0.078 188.2);
   --destructive: oklch(0.53 0.22 27.3);
   --warning: oklch(0.5 0.12 60);
+  --success: oklch(0.5 0.11 155);
   --border: oklch(0.915 0 0);
   --input: oklch(0.87 0 0);
   --ring: oklch(0.6 0.118 184.7);
@@ -64,23 +72,40 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: oklch(0.18 0 0);
+    --background: oklch(0.19 0 0);
     --foreground: oklch(0.95 0 0);
-    --popover: oklch(0.22 0 0);
+    --card: oklch(0.235 0 0);
+    --sidebar: oklch(0.165 0 0);
+    --popover: oklch(0.235 0 0);
     --popover-foreground: oklch(0.95 0 0);
     --primary: oklch(0.777 0.152 181.9);
     --primary-foreground: oklch(0.205 0 0);
     --secondary: oklch(0.27 0 0);
     --secondary-foreground: oklch(0.95 0 0);
-    --muted: oklch(0.25 0 0);
-    --muted-foreground: oklch(0.71 0 0);
+    --muted: oklch(0.27 0 0);
+    --muted-foreground: oklch(0.74 0 0);
     --accent: oklch(0.33 0.055 188);
     --accent-foreground: oklch(0.91 0.096 180.4);
     --destructive: oklch(0.73 0.17 22);
     --warning: oklch(0.8 0.13 75);
+    --success: oklch(0.78 0.14 155);
     --border: oklch(1 0 0 / 12%);
     --input: oklch(1 0 0 / 18%);
     --ring: oklch(0.704 0.14 182.5);
+  }
+}
+
+/* Landing entrances start hidden only when GSAP will reveal them. If the script never runs,
+   the failsafe shows them anyway, so the page never stays blank. */
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  [data-enter] {
+    opacity: 0;
+    animation: enter-failsafe 0s 1.5s forwards;
+  }
+}
+@keyframes enter-failsafe {
+  to {
+    opacity: 1;
   }
 }
 
@@ -90,6 +115,13 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+  textarea,
+  input {
+    caret-color: var(--primary);
   }
   @media (prefers-reduced-motion: reduce) {
     *,

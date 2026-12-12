@@ -14,8 +14,8 @@ const LABEL: Record<Status, string> = {
 
 const DOT: Record<Status, string> = {
   checking: "bg-muted-foreground",
-  ok: "bg-emerald-500",
-  down: "bg-red-500",
+  ok: "bg-success",
+  down: "bg-destructive",
 };
 
 export function ApiStatus() {
