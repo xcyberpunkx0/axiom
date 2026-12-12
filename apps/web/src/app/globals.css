@@ -31,76 +31,80 @@
   --color-success: var(--success);
   --color-card: var(--card);
   --color-sidebar: var(--sidebar);
-  --color-glow: var(--glow);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-geist-serif), ui-serif, Georgia, serif;
+  --font-sans: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   /* Body copy is 15px at 1.6; text-sm is the app's body size. */
   --text-sm: 0.9375rem;
   --text-sm--line-height: 1.6;
   --text-base--line-height: 1.6;
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --shadow-soft: 0 1px 2px oklch(0 0 0 / 4%), 0 6px 24px oklch(0 0 0 / 6%);
+  /* 6-8px everywhere; only the composer is rounder (14px, set where it is drawn). */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 8px;
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 5%);
 }
 
-/* Paper and ink: warm neutrals everywhere. Teal is the one accent and means "verified source":
-   citation chips, the quote border and "Open original page", the primary button, focus rings. */
+/* Neutral greys. Solid blue means "verified": links, citation numbers, primary buttons, focus.
+   The gradient is decoration only (headline words, glow, composer ring), never on evidence. */
 :root {
   color-scheme: light dark;
-  --radius: 0.5rem;
-  --background: #faf8f5;
-  --foreground: #1c1917;
+  --radius: 6px;
+  --background: #ffffff;
+  --foreground: #1f1f1f;
   --card: #ffffff;
-  --sidebar: #f4f1ec;
-  --glow: rgb(232 226 216 / 70%);
+  --sidebar: #f7f7f8;
   --popover: #ffffff;
-  --popover-foreground: #1c1917;
-  --primary: #0f766e;
+  --popover-foreground: #1f1f1f;
+  --primary: #3b5bdb;
   --primary-foreground: #ffffff;
-  --secondary: #f1ede7;
-  --secondary-foreground: #1c1917;
-  --muted: #f1ede7;
-  --muted-foreground: #6b645c;
-  --accent: #f1ede7;
-  --accent-foreground: #1c1917;
+  --secondary: #f7f7f8;
+  --secondary-foreground: #1f1f1f;
+  --muted: #f7f7f8;
+  --muted-foreground: #5f5f66;
+  --accent: #f0f0f2;
+  --accent-foreground: #1f1f1f;
   --destructive: oklch(0.53 0.22 27.3);
   --warning: oklch(0.5 0.12 60);
   --success: oklch(0.5 0.11 155);
-  --border: #e8e4de;
-  --input: #d6d0c7;
-  --ring: #0f766e;
+  --border: #e5e5e7;
+  --input: #d4d4d8;
+  --ring: #3b5bdb;
   --highlight: rgb(254 240 138 / 60%);
+  --gradient: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec6a8c);
+  /* The brief's stops are under 4.5:1 on white, so gradient text uses darker ones in light mode. */
+  --gradient-text: linear-gradient(90deg, #2563eb, #7c3aed, #be185d);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #131211;
-    --foreground: #edeae5;
-    --card: #1c1b19;
-    --sidebar: #171614;
-    --glow: rgb(58 54 49 / 55%);
-    --popover: #1c1b19;
-    --popover-foreground: #edeae5;
-    --primary: #2dd4bf;
-    --primary-foreground: #131211;
-    --secondary: #262422;
-    --secondary-foreground: #edeae5;
-    --muted: #262422;
-    --muted-foreground: #a39e96;
-    --accent: #262422;
-    --accent-foreground: #edeae5;
+    --background: #0e0e10;
+    --foreground: #ededef;
+    --card: #17171a;
+    --sidebar: #17171a;
+    --popover: #17171a;
+    --popover-foreground: #ededef;
+    --primary: #8aa8ff;
+    --primary-foreground: #0e0e10;
+    --secondary: #17171a;
+    --secondary-foreground: #ededef;
+    --muted: #17171a;
+    --muted-foreground: #9a9aa2;
+    --accent: #202024;
+    --accent-foreground: #ededef;
     --destructive: oklch(0.73 0.17 22);
     --warning: oklch(0.8 0.13 75);
     --success: oklch(0.78 0.14 155);
-    --border: #2a2826;
-    --input: #3a3734;
-    --ring: #2dd4bf;
-    --highlight: rgb(250 204 21 / 20%);
+    --border: #27272b;
+    --input: #3a3a40;
+    --ring: #8aa8ff;
+    --highlight: rgb(250 204 21 / 25%);
+    --gradient-text: var(--gradient);
   }
 }
 
@@ -114,8 +118,48 @@
   box-decoration-break: clone;
 }
 
-/* Landing entrances start hidden only when GSAP will reveal them. If the script never runs,
-   the failsafe shows them anyway, so the page never stays blank. */
+.gradient-text {
+  background: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* A soft blurred wash of the gradient. Decorative: always aria-hidden and pointer-events none. */
+.gradient-glow {
+  background: var(--gradient);
+  opacity: 0.3;
+  filter: blur(80px);
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+/* The composer's 1.5px gradient ring. It turns only while an answer is being generated. */
+@property --ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.composer-ring {
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(90deg, #3b82f6, #8b5cf6, #ec6a8c) border-box;
+}
+.composer-ring[data-running="true"] {
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    conic-gradient(from var(--ring-angle), #3b82f6, #8b5cf6, #ec6a8c, #3b82f6) border-box;
+  animation: ring-turn 3s linear infinite;
+}
+@keyframes ring-turn {
+  to {
+    --ring-angle: 360deg;
+  }
+}
+
+/* Entrances start hidden only when GSAP will reveal them; the failsafe shows them anyway. */
 @media (scripting: enabled) {
   [data-enter] {
     opacity: 0;
@@ -135,6 +179,12 @@
   body {
     @apply bg-background text-foreground;
   }
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
   ::selection {
     background: color-mix(in oklch, var(--foreground) 14%, transparent);
   }
@@ -151,14 +201,4 @@
       transition-duration: 0.01ms !important;
     }
   }
-}
-
-/* Faint dot grid that fades out toward the edges. Decorative only. */
-.dot-grid {
-  background-image: radial-gradient(
-    color-mix(in oklch, var(--foreground) 14%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 22px 22px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, black, transparent);
 }

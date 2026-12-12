@@ -46,7 +46,7 @@ function Panes({ userId, email }: { userId: string; email: string }) {
 
   const noticeBar = notice && (
     <div className="mx-auto flex w-full max-w-[760px] items-start gap-2 px-4 pt-2">
-      <p className="min-w-0 flex-1 rounded-2xl bg-muted px-4 py-2 wrap-anywhere">{notice}</p>
+      <p className="min-w-0 flex-1 rounded-md bg-muted px-3 py-2 wrap-anywhere">{notice}</p>
       <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>
         Dismiss
       </Button>
@@ -85,7 +85,7 @@ function Panes({ userId, email }: { userId: string; email: string }) {
           <Button
             variant="ghost"
             size="icon"
-            className="shrink-0 rounded-full"
+            className="shrink-0"
             aria-expanded={!collapsed}
             aria-controls="documents-panel"
             aria-label={collapsed ? "Expand documents" : "Collapse documents"}
@@ -103,12 +103,7 @@ function Panes({ userId, email }: { userId: string; email: string }) {
         <header className="flex h-14 shrink-0 items-center gap-1 px-3">
           <Sheet>
             <SheetTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full md:hidden"
-                aria-label="Documents"
-              >
+              <Button variant="ghost" size="icon" className="md:hidden" aria-label="Documents">
                 <Menu />
               </Button>
             </SheetTrigger>

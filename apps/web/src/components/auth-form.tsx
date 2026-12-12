@@ -14,7 +14,7 @@ const MIN_PASSWORD_LENGTH = 8;
 type Mode = "login" | "signup";
 
 const FIELD =
-  "h-10 rounded-xl border border-input bg-background px-3 font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-10 rounded-md border border-input bg-background px-3 font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 const COPY: Record<
   Mode,
@@ -73,7 +73,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
-      <div className="w-full max-w-sm space-y-6 rounded-2xl bg-card p-6 shadow-soft sm:p-8">
+      <div className="w-full max-w-sm space-y-6 rounded-lg border bg-card p-6 sm:p-8">
         <Link href="/" aria-label="Axiom home" className="inline-flex rounded-lg">
           <LogoMark className="size-8" />
         </Link>
@@ -100,7 +100,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               {error}
             </p>
           )}
-          <Button type="submit" size="lg" className="h-10 rounded-full" disabled={pending}>
+          <Button type="submit" size="lg" className="h-10" disabled={pending}>
             {pending ? "Please wait…" : copy.submit}
           </Button>
         </form>

@@ -76,7 +76,7 @@ export function Library({ onNotice, rail = false }: { onNotice: OnNotice; rail?:
       <div ref={list} className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 py-2">
         <FileButton
           size="icon"
-          className="rounded-full"
+          className="rounded-md"
           aria-label="Upload a PDF"
           onNotice={onNotice}
           onFile={upload.uploadFile}
@@ -118,7 +118,7 @@ export function Library({ onNotice, rail = false }: { onNotice: OnNotice; rail?:
       <div className="shrink-0 space-y-3 px-3 pt-2 pb-3 in-data-[slot=sheet-content]:pt-12">
         <FileButton
           variant="outline"
-          className="h-10 w-full justify-start gap-2 rounded-full bg-background px-4"
+          className="h-10 w-full justify-start gap-2 rounded-md bg-background px-3"
           onNotice={onNotice}
           onFile={upload.uploadFile}
           disabled={upload.disabled}
@@ -193,7 +193,7 @@ export function DropZone({ onNotice, className }: { onNotice: OnNotice; classNam
         if (file && !upload.disabled) checkFile(file, onNotice, upload.uploadFile);
       }}
       className={cn(
-        "flex flex-col items-center gap-2 rounded-2xl border border-dashed bg-card/60 px-6 py-8 text-center transition-colors data-[over=true]:border-foreground/40 data-[over=true]:bg-muted",
+        "flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-8 text-center transition-colors data-[over=true]:border-foreground/40 data-[over=true]:bg-muted",
         className,
       )}
     >
@@ -203,7 +203,7 @@ export function DropZone({ onNotice, className }: { onNotice: OnNotice; classNam
       <FileButton
         variant="outline"
         size="sm"
-        className="mt-2 rounded-full"
+        className="mt-2"
         onNotice={onNotice}
         onFile={upload.uploadFile}
         disabled={upload.disabled}
@@ -225,7 +225,7 @@ function StatusPill({ document }: { document: DocumentDto }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium",
+        "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 font-medium",
         tone === "ready" && "bg-success/10 text-success",
         tone === "busy" && "bg-muted text-muted-foreground",
         tone === "failed" && "bg-destructive/10 text-destructive",

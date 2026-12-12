@@ -10,7 +10,6 @@ import {
 } from "@axiom/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import gsap from "gsap";
 import {
   ArrowUp,
   Check,
@@ -27,7 +26,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api-response";
 import { askQuestion } from "@/lib/chat";
 import { DOCUMENTS_KEY, isOutdated, useDocuments } from "@/lib/documents";
-import { citationChip } from "@/components/workspace/sources-panel";
+import { citationMark } from "@/components/workspace/sources-panel";
 import { DropZone, FileButton, useUpload, type OnNotice } from "@/components/workspace/library";
 import { enter, useMotion } from "@/lib/motion";
 
@@ -188,27 +187,16 @@ export function Chat({
               <div ref={end} />
             </div>
           </div>
-          <div className="relative isolate mx-auto w-full max-w-[760px] px-4 pb-4">
-            <Glow className="inset-x-10 -top-6 bottom-6" />
-            {composer}
-          </div>
+          <div className="mx-auto w-full max-w-[760px] px-4 pb-4">{composer}</div>
         </>
       )}
     </div>
   );
 }
 
-/** The soft ambient glow behind the composer. */
+/** The soft gradient glow behind the empty-state composer. */
 function Glow({ className }: { className?: string }) {
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute -z-10 rounded-full bg-glow blur-[90px]",
-        className,
-      )}
-    />
-  );
+  return <div aria-hidden className={cn("gradient-glow absolute -z-10", className)} />;
 }
 
 function Welcome({
@@ -241,10 +229,8 @@ function Welcome({
     <div ref={root} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center gap-8 px-4 py-10">
         {documents !== undefined && (
-          <div data-greet className="space-y-2 text-center">
-            <h2 className="font-serif text-4xl leading-none font-normal tracking-[-0.02em] sm:text-5xl">
-              Hi, {name}
-            </h2>
+          <div data-greet className="space-y-1.5">
+            <h2 className="text-3xl sm:text-4xl">Hi, {name}</h2>
             <p className="text-base text-muted-foreground">
               {empty
                 ? "Upload a PDF to begin. Every answer cites its source."
@@ -258,16 +244,16 @@ function Welcome({
           </div>
         )}
         <div className="relative isolate">
-          <Glow className="inset-x-6 -inset-y-6" />
+          <Glow className="inset-x-16 -inset-y-4" />
           {composer}
         </div>
         {!!documents && (
-          <ul className="flex flex-wrap justify-center gap-2">
+          <ul className="flex flex-wrap gap-2">
             {EXAMPLES.map((example) => (
               <li key={example} data-chip>
                 <Button
                   variant="outline"
-                  className="h-auto rounded-full bg-card/70 px-4 py-2 text-left font-normal whitespace-normal text-foreground"
+                  className="h-auto rounded-md px-3 py-1.5 text-left font-normal whitespace-normal text-foreground"
                   onClick={() => onAsk(example)}
                 >
                   {example}
@@ -281,7 +267,7 @@ function Welcome({
   );
 }
 
-/** One pill composer for both the empty and the chat states. */
+/** One composer for both the empty and the chat states. */
 function Composer({
   draft,
   onDraft,
@@ -301,12 +287,15 @@ function Composer({
 
   return (
     <form onSubmit={onSubmit} className="space-y-2">
-      <div className="flex items-end gap-1 rounded-[28px] bg-card p-2 shadow-soft ring-1 ring-border transition-shadow focus-within:ring-2 focus-within:ring-ring/60">
+      <div
+        data-running={running}
+        className="composer-ring flex items-end gap-1 p-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
+      >
         <FileButton
           type="button"
           variant="ghost"
           size="icon"
-          className="size-10 shrink-0 rounded-full"
+          className="size-9 shrink-0 rounded-md"
           aria-label="Upload a PDF"
           onNotice={onNotice}
           onFile={upload.uploadFile}
@@ -331,7 +320,7 @@ function Composer({
             type="button"
             size="icon"
             variant="secondary"
-            className="size-10 shrink-0 rounded-full"
+            className="size-9 shrink-0 rounded-md"
             aria-label="Stop"
             onClick={onStop}
           >
@@ -341,7 +330,7 @@ function Composer({
           <Button
             type="submit"
             size="icon"
-            className="size-10 shrink-0 rounded-full"
+            className="size-9 shrink-0 rounded-md"
             aria-label="Ask"
             disabled={!draft.trim()}
           >
@@ -349,7 +338,7 @@ function Composer({
           </Button>
         )}
       </div>
-      <p className="text-center text-xs text-muted-foreground">
+      <p className="font-mono text-xs text-muted-foreground">
         Chats aren’t saved. Shift+Enter adds a line.
       </p>
     </form>
@@ -374,16 +363,14 @@ function TurnView({
 
   return (
     <section aria-label={turn.question} className="space-y-4">
-      <div ref={question} className="flex justify-end">
-        <p className="max-w-[85%] rounded-2xl bg-muted px-4 py-2.5 whitespace-pre-wrap">
-          {turn.question}
-        </p>
+      <div ref={question}>
+        <p className="rounded-md bg-muted px-3.5 py-2.5 whitespace-pre-wrap">{turn.question}</p>
       </div>
       {turn.answer?.status === "answered" && (
         <Answer answer={turn.answer} outdated={outdated} onCite={onCite} />
       )}
       {turn.answer?.status === "insufficient_evidence" && (
-        <p className="flex gap-2.5 rounded-2xl bg-muted/60 px-4 py-3">
+        <p className="flex gap-2.5 border-l-2 border-border py-1 pl-3">
           <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           {turn.answer.message}
         </p>
@@ -405,7 +392,6 @@ function TurnView({
           <Button
             variant="outline"
             size="xs"
-            className="rounded-full"
             disabled={running}
             onClick={() => onAsk(turn.question)}
           >
@@ -431,28 +417,7 @@ function Answer({
   const byNumber = new Map(answer.citations.map((c) => [c.n, c]));
   const unavailable = answer.unavailableDocuments ?? [];
 
-  // The text arrives at once; the chips pop in just after it.
-  useMotion(
-    (reduce) => {
-      enter(root.current, reduce, {}, 8);
-      const chips = root.current?.querySelectorAll("[data-chip]");
-      if (!chips?.length || reduce) return;
-      gsap.fromTo(
-        chips,
-        { scale: 0.6, opacity: 0 },
-        {
-          scale: 1,
-          opacity: 1,
-          duration: 0.3,
-          ease: "expo.out",
-          stagger: 0.04,
-          delay: 0.15,
-          clearProps: "transform",
-        },
-      );
-    },
-    { scope: root },
-  );
+  useMotion((reduce) => void enter(root.current, reduce, {}, 4), { scope: root });
 
   return (
     <div
@@ -469,19 +434,15 @@ function Answer({
                 <button
                   key={n}
                   type="button"
-                  data-chip
                   aria-label={
                     citation
                       ? `Source ${n}: ${citation.documentTitle}, page ${citation.page}`
                       : undefined
                   }
                   onClick={() => onCite?.(answer.citations, n)}
-                  className={cn(
-                    citationChip,
-                    "mx-0.5 -translate-y-px align-middle outline-none hover:ring-1 hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-ring",
-                  )}
+                  className={citationMark}
                 >
-                  {n}
+                  <sup>{n}</sup>
                 </button>
               );
             })}{" "}
@@ -493,7 +454,13 @@ function Answer({
           Not checked: {unavailable.map((d) => `${d.title} (${NOT_CHECKED[d.status]})`).join(", ")}
         </p>
       )}
-      <CopyButton text={answer.claims.map((c) => c.text).join(" ")} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="font-mono text-xs text-muted-foreground">
+          {answer.citations.length} {answer.citations.length === 1 ? "source" : "sources"} ·
+          verified against stored pages
+        </p>
+        <CopyButton text={answer.claims.map((c) => c.text).join(" ")} />
+      </div>
     </div>
   );
 }
@@ -515,7 +482,7 @@ function CopyButton({ text }: { text: string }) {
     <Button
       variant="ghost"
       size="xs"
-      className="-ml-2 gap-1 rounded-full text-muted-foreground"
+      className="gap-1 text-muted-foreground"
       onClick={() => void copy()}
     >
       {state === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}

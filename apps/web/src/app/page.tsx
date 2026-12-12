@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  BadgeCheck,
-  FileCheck2,
-  LockKeyhole,
-  MessageSquareText,
-  Scale,
-  Upload,
-} from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
 import { ApiStatus } from "@/components/api-status";
@@ -16,204 +9,157 @@ import { Button } from "@/components/ui/button";
 import { enter, useMotion } from "@/lib/motion";
 
 const REPO = "https://github.com/xcyberpunkx0/axiom";
+const file = (path: string) => `${REPO}/blob/main/${path}`;
 
-const STEPS = [
+// From the `pnpm eval` run at the production relevance floor (0.40, 2026-12-12); see docs/evaluation.md.
+const PROOF = "eval @ floor 0.40: 14/14 cases · hit@8 10/10 · abstention 4/4 · 0 false refusals";
+
+const SCREENSHOT_ALT =
+  "The Axiom workspace: an answer about annual leave with numbered citations, and the cited passages highlighted in the sources panel.";
+
+/** The brief's six user needs, what Axiom does about each, and where that is proven. */
+const NEEDS = [
   {
-    icon: Upload,
-    title: "Upload a PDF",
-    text: "Up to 20 MB and 100 pages. Scanned pages are transcribed.",
+    quote: "A wrong answer is worse than no answer, and I need to see where each answer came from.",
+    answer:
+      "Every claim cites a page. Each quote is checked against the stored text; an unsupported answer is regenerated once, then refused.",
+    proof: "apps/api/src/services/citation-validator.test.ts",
   },
   {
-    icon: MessageSquareText,
-    title: "Ask in plain language",
-    text: "Follow-up questions work too; each one is answered from your documents.",
+    quote: "My documents are private.",
+    answer:
+      "Identity comes only from a verified token, and every read runs under row-level security scoped to your account.",
+    proof: "supabase/tests/tests.sql",
   },
   {
-    icon: FileCheck2,
-    title: "Check every claim against its page",
-    text: "Open the cited passage, or the original page, in one click.",
+    quote: "I often upload a newer version.",
+    answer:
+      "A document is left out of search while its new version processes, and an answer citing a replaced version is discarded.",
+    proof: "apps/api/src/services/chat-service.test.ts",
+  },
+  {
+    quote: "Long PDFs full of tables.",
+    answer:
+      "Text is read page by page, scanned pages are transcribed, and tables are never split mid-row.",
+    proof: "apps/api/src/services/chunker.test.ts",
+  },
+  {
+    quote: "Half my documents were written by other people.",
+    answer:
+      "Document text goes into labelled source blocks and is treated as data, never as instructions. The model has no tools.",
+    proof: "apps/api/src/services/prompt-builder.test.ts",
+  },
+  {
+    quote: "When I delete something, I expect it to be gone.",
+    answer:
+      "One transaction removes the document, its versions and passages, and queues the file for deletion. Answers that cited it are greyed out.",
+    proof: "apps/api/src/services/document-service.test.ts",
   },
 ];
 
-const POINTS = [
-  {
-    icon: BadgeCheck,
-    title: "Verified citations",
-    text: "Each claim is checked against the stored page before you see it.",
-  },
-  {
-    icon: Scale,
-    title: "Refuses to guess",
-    text: "If your documents don’t say, Axiom tells you instead of inventing an answer.",
-  },
-  {
-    icon: LockKeyhole,
-    title: "Private by design",
-    text: "Your documents, and everything derived from them, are visible to your account only.",
-  },
-];
-
-export default function HomePage() {
-  const page = useRef<HTMLDivElement>(null);
-  useMotion(
-    (reduce) => {
-      enter("[data-enter=hero]", reduce);
-      enter("[data-enter=preview]", reduce, { delay: 0.12 }, 24);
-      enter("[data-enter=card]", reduce, { delay: 0.25 });
-    },
-    { scope: page },
-  );
+export default function Home() {
+  const root = useRef<HTMLDivElement>(null);
+  useMotion((reduce) => void enter("[data-enter]", reduce, {}, 8), { scope: root });
 
   return (
-    <div ref={page} className="relative flex min-h-dvh flex-col overflow-x-clip">
-      <div
-        aria-hidden
-        className="dot-grid pointer-events-none absolute inset-x-0 top-0 h-[900px]"
-      />
-      <header className="relative mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5">
+    <div ref={root} className="relative isolate min-h-dvh overflow-x-clip">
+      <div aria-hidden className="gradient-glow absolute -top-48 -right-48 -z-10 size-[30rem]" />
+
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-5">
         <Link
           href="/"
-          aria-label="Axiom home"
-          className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Logo />
         </Link>
         <nav className="flex items-center gap-1">
-          <Button asChild variant="ghost" className="rounded-full">
-            <Link href="/login">Sign in</Link>
+          <Button asChild variant="ghost" className="hidden sm:inline-flex">
+            <a href="#how-it-works">How it works</a>
           </Button>
-          <Button asChild className="rounded-full px-4">
-            <Link href="/signup">Get started</Link>
+          <Button asChild variant="ghost" className="hidden sm:inline-flex">
+            <a href={REPO}>GitHub</a>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/login">Sign in</Link>
           </Button>
         </nav>
       </header>
 
-      <main className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col gap-24 px-6 pt-12 pb-20 sm:pt-20">
-        <section className="flex flex-col items-center">
-          <div data-enter="hero" className="relative flex flex-col items-center gap-6 text-center">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-1/2 -z-10 h-64 w-[min(42rem,90vw)] -translate-1/2 rounded-full bg-glow blur-[90px]"
-            />
-            <h1 className="font-serif text-6xl leading-none font-normal tracking-[-0.02em] text-balance sm:text-8xl">
-              Answers you can prove.
+      <main>
+        <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-6 pt-8 pb-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:pt-16">
+          <div className="space-y-6">
+            <h1 data-enter className="text-4xl leading-[1.1] text-balance sm:text-5xl">
+              Ask your documents. Every answer{" "}
+              <span className="gradient-text">cites its page.</span>
             </h1>
-            <p className="max-w-xl text-lg text-pretty text-muted-foreground">
-              Ask questions about your PDFs. Every answer links to the page and passage it comes
-              from, or Axiom says your documents don’t cover it.
+            <p data-enter className="max-w-md text-muted-foreground">
+              Upload your PDFs and ask in plain language. Each claim links to the passage it came
+              from, and when your documents don’t say, Axiom tells you.
             </p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <Button asChild size="lg" className="h-11 rounded-full px-6 text-base">
-                <Link href="/signup">Create an account</Link>
-              </Button>
-              <Button
-                asChild
-                size="lg"
-                variant="ghost"
-                className="h-11 rounded-full px-6 text-base"
-              >
-                <Link href="/login">Sign in</Link>
+            <div data-enter>
+              <Button asChild className="h-10 px-5">
+                <Link href="/signup">Try it</Link>
               </Button>
             </div>
+            <p data-enter className="font-mono text-xs text-muted-foreground">
+              <a
+                href={file("docs/evaluation.md")}
+                className="underline-offset-4 hover:text-foreground hover:underline"
+              >
+                {PROOF}
+              </a>
+            </p>
           </div>
 
-          <div data-enter="preview" className="mt-16 w-full max-w-2xl [perspective:1400px]">
-            <Preview />
-          </div>
-
-          <p className="mt-10 text-center text-sm text-muted-foreground">
-            <a
-              href={`${REPO}/blob/main/docs/evaluation.md`}
-              className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <span className="font-medium text-foreground tabular-nums">14/14</span> eval cases
-              passed · <span className="font-medium text-foreground tabular-nums">0</span> false
-              refusals · every quote verified against the source
-            </a>
-          </p>
+          <figure data-enter className="overflow-hidden rounded-lg border bg-card">
+            <Image
+              src="/workspace-light.png"
+              alt={SCREENSHOT_ALT}
+              width={1440}
+              height={900}
+              priority
+              className="block h-auto w-full dark:hidden"
+            />
+            <Image
+              src="/workspace-dark.png"
+              alt={SCREENSHOT_ALT}
+              width={1440}
+              height={900}
+              className="hidden h-auto w-full dark:block"
+            />
+          </figure>
         </section>
 
-        <section aria-labelledby="how" className="space-y-8">
-          <h2 id="how" className="text-center text-2xl font-semibold tracking-tight">
-            How it works
-          </h2>
-          <ol className="grid gap-8 sm:grid-cols-3">
-            {STEPS.map(({ icon: Icon, title, text }, i) => (
-              <li key={title} data-enter="card" className="space-y-2">
-                <div className="flex items-center gap-3">
-                  <span className="grid size-9 place-items-center rounded-full bg-muted text-foreground">
-                    <Icon aria-hidden className="size-4" />
-                  </span>
-                  <span className="text-sm text-muted-foreground tabular-nums">Step {i + 1}</span>
-                </div>
-                <h3 className="font-medium">{title}</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
+        <section id="how-it-works" className="mx-auto w-full max-w-6xl scroll-mt-8 px-6 pb-24">
+          <h2 className="mb-6 text-2xl">How it works</h2>
+          <ul className="divide-y border-y">
+            {NEEDS.map((need) => (
+              <li
+                key={need.quote}
+                className="grid gap-x-8 gap-y-2 py-5 md:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,3fr)]"
+              >
+                <p className="font-medium">“{need.quote}”</p>
+                <p className="text-muted-foreground">{need.answer}</p>
+                <a
+                  href={file(need.proof)}
+                  className="self-start font-mono text-xs break-all text-primary underline-offset-4 hover:underline"
+                >
+                  {need.proof.split("/").pop()} <span aria-hidden>↗</span>
+                </a>
               </li>
             ))}
-          </ol>
+          </ul>
         </section>
-
-        <ul className="grid gap-4 sm:grid-cols-3">
-          {POINTS.map(({ icon: Icon, title, text }) => (
-            <li
-              key={title}
-              data-enter="card"
-              className="space-y-2 rounded-2xl border bg-card/60 p-5 transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--input),0_10px_40px_var(--glow)]"
-            >
-              <Icon aria-hidden className="size-5 text-foreground" />
-              <h2 className="font-medium">{title}</h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
-            </li>
-          ))}
-        </ul>
       </main>
 
-      <footer className="relative mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-6 pb-8 text-sm text-muted-foreground">
-        <ApiStatus />
-        <div className="flex items-center gap-4">
-          <a
-            href={REPO}
-            className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            GitHub
+      <footer className="border-t">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-6 text-sm text-muted-foreground">
+          <ApiStatus />
+          <a href={REPO} className="hover:text-foreground">
+            Source on GitHub
           </a>
-          <span>Answers you can prove.</span>
         </div>
       </footer>
     </div>
-  );
-}
-
-/** A static picture of one answered question. Illustrative, so screen readers get one line. */
-function Preview() {
-  return (
-    <figure
-      role="img"
-      aria-label="Example: a question about annual leave, answered with a numbered citation to page 4 of a leave policy."
-      className="origin-top space-y-5 rounded-2xl bg-card p-5 text-left shadow-soft ring-1 ring-border [transform:rotateX(8deg)] sm:p-7"
-    >
-      <div aria-hidden className="space-y-5">
-        <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-muted px-4 py-2.5">
-          How many days of annual leave do I get?
-        </p>
-        <p className="leading-relaxed">
-          Employees get 22 days of annual leave.{" "}
-          <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-primary/8 px-1.5 align-[1px] text-xs font-medium text-primary tabular-nums">
-            1
-          </span>
-        </p>
-        <div className="space-y-2 rounded-xl bg-background p-4 ring-1 ring-border">
-          <p className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">Leave Policy</span> · v2 · page 4
-          </p>
-          <blockquote className="border-l-2 border-primary py-1 pl-3 text-sm leading-relaxed">
-            <mark className="verified">
-              Full-time employees are entitled to 22 working days of paid annual leave per calendar
-              year.
-            </mark>
-          </blockquote>
-        </div>
-      </div>
-    </figure>
   );
 }
