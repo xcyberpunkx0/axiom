@@ -41,6 +41,8 @@ type Turn = {
   answer: ChatAnswer | null;
   error: string | null;
   stopped: boolean;
+  // Arrived in this session and not yet shown: only such an answer plays its reveal.
+  live: boolean;
 };
 
 type Answered = Extract<ChatAnswer, { status: "answered" }>;
@@ -124,7 +126,7 @@ export function Chat({
     pinned.current = true;
     setTurns((all) => [
       ...all,
-      { id, question, stages: [], answer: null, error: null, stopped: false },
+      { id, question, stages: [], answer: null, error: null, stopped: false, live: false },
     ]);
 
     try {
@@ -137,7 +139,7 @@ export function Chat({
       // The answer may cite a version activated since the list was fetched. Without a fresh
       // list it would briefly look outdated.
       await queryClient.invalidateQueries({ queryKey: DOCUMENTS_KEY });
-      update(id, () => ({ answer }));
+      update(id, () => ({ answer, live: true }));
     } catch (err) {
       if (!controller.signal.aborted) update(id, () => ({ error: errorMessage(err) }));
     }
@@ -241,6 +243,7 @@ export function Chat({
                   running={running}
                   onAsk={(question) => void ask(question)}
                   onCite={onCite}
+                  onRevealed={() => update(turn.id, () => ({ live: false }))}
                 />
               ))}
               <div ref={end} />
@@ -440,12 +443,14 @@ function TurnView({
   running,
   onAsk,
   onCite,
+  onRevealed,
 }: {
   turn: Turn;
   outdated: boolean;
   running: boolean;
   onAsk: (question: string) => void;
   onCite?: OnCite;
+  onRevealed: () => void;
 }) {
   const question = useRef<HTMLDivElement>(null);
   useMotion((reduce) => void enter(question.current, reduce, {}, 8), { scope: question });
@@ -456,7 +461,13 @@ function TurnView({
         <p className="rounded-3xl bg-surface px-4 py-2.5 whitespace-pre-wrap">{turn.question}</p>
       </div>
       {turn.answer?.status === "answered" && (
-        <Answer answer={turn.answer} outdated={outdated} onCite={onCite} />
+        <Answer
+          answer={turn.answer}
+          outdated={outdated}
+          onCite={onCite}
+          live={turn.live}
+          onRevealed={onRevealed}
+        />
       )}
       {turn.answer?.status === "insufficient_evidence" && (
         <p className="flex gap-2.5 border-l-2 border-border py-1 pl-3">
@@ -493,41 +504,63 @@ function TurnView({
   );
 }
 
+/** Words that get the reveal; any after these simply appear. */
+const REVEAL_WORDS = 150;
+
 function Answer({
   answer,
   outdated,
   onCite,
+  live,
+  onRevealed,
 }: {
   answer: Answered;
   outdated: boolean;
   onCite?: OnCite;
+  live: boolean;
+  onRevealed: () => void;
 }) {
-  const root = useRef<HTMLDivElement>(null);
   const byNumber = new Map(answer.citations.map((c) => [c.n, c]));
   const unavailable = answer.unavailableDocuments ?? [];
 
-  // The answer arrives whole once verified, then its citation marks follow in turn.
-  useMotion(
-    (reduce) => {
-      enter(root.current, reduce, {}, 4);
-      gsap.fromTo(
-        "[data-cite]",
-        { opacity: 0 },
-        { opacity: 1, duration: 0.15, stagger: reduce ? 0 : 0.04, delay: reduce ? 0 : 0.15 },
-      );
-    },
-    { scope: root },
+  // Decided once on mount: an answer seen before (a remount, a new chat) renders as it is.
+  const [reveal] = useState(() => live && !reducedMotion());
+  useEffect(() => {
+    if (live) onRevealed();
+  }, [live, onRevealed]);
+
+  // The verified answer settles in word by word, then its citation marks pop in turn.
+  // React renders the spans, so a re-render mid-reveal changes nothing.
+  const total = answer.claims.reduce(
+    (sum, c) => sum + c.text.split(/\s+/).filter(Boolean).length,
+    0,
   );
+  const animated = Math.min(total, REVEAL_WORDS);
+  const step = Math.min(0.012, 0.4 / Math.max(animated - 1, 1));
+  const chipsFrom = (animated - 1) * step + 0.3;
+  let word = 0;
+  let chip = 0;
+  const words = (text: string) =>
+    text.split(/(\s+)/).map((part, j) => {
+      // Spaces stay plain text between the spans, so wrapping and copying are untouched.
+      if (!reveal || !part.trim() || word >= REVEAL_WORDS) return part;
+      return (
+        <span
+          key={j}
+          className="word-in"
+          style={{ animationDelay: `${(word++ * step).toFixed(3)}s` }}
+        >
+          {part}
+        </span>
+      );
+    });
 
   return (
-    <div
-      ref={root}
-      className={cn("space-y-3 text-[15px] leading-7", outdated && "text-muted-foreground")}
-    >
+    <div className={cn("space-y-3 text-[15px] leading-7", outdated && "text-muted-foreground")}>
       <p>
         {answer.claims.map((claim, i) => (
           <span key={i}>
-            {claim.text}
+            {words(claim.text)}
             {claim.citations.map((n) => {
               const citation = byNumber.get(n);
               return (
@@ -539,9 +572,13 @@ function Answer({
                       ? `Source ${n}: ${citation.documentTitle}, page ${citation.page}`
                       : undefined
                   }
-                  data-cite
                   onClick={() => onCite?.(answer.citations, n)}
-                  className={citationMark}
+                  className={cn(citationMark, reveal && "chip-pop")}
+                  style={
+                    reveal
+                      ? { animationDelay: `${(chipsFrom + chip++ * 0.04).toFixed(3)}s` }
+                      : undefined
+                  }
                 >
                   <sup>{n}</sup>
                 </button>
