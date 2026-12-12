@@ -92,6 +92,15 @@
   --gradient: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec6a8c);
   /* The brief's stops are under 4.5:1 on white, so gradient text uses darker ones in light mode. */
   --gradient-text: linear-gradient(90deg, #2563eb, #7c3aed, #be185d);
+  /* --gradient-text over the first 40%, then foreground: at 250% size it sweeps from plain text to
+     exactly --gradient-text, so clearing the sweep leaves no jump. */
+  --gradient-sweep: linear-gradient(
+    90deg,
+    #2563eb,
+    #7c3aed 20%,
+    #be185d 40%,
+    var(--foreground) 56%
+  );
 }
 
 :root.dark {
@@ -123,6 +132,13 @@
   --cta-foreground: #0e0e10;
   --highlight: rgb(250 204 21 / 25%);
   --gradient-text: var(--gradient);
+  --gradient-sweep: linear-gradient(
+    90deg,
+    #3b82f6,
+    #8b5cf6 20%,
+    #ec6a8c 40%,
+    var(--foreground) 56%
+  );
 }
 
 /* A verified excerpt reads as highlighted text from the document, not as the AI's words. */

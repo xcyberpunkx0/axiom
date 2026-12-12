@@ -31,7 +31,7 @@ import { askQuestion } from "@/lib/chat";
 import { DOCUMENTS_KEY, isOutdated, useDocuments } from "@/lib/documents";
 import { citationMark } from "@/components/workspace/sources-panel";
 import { DropZone, FileButton, useUpload, type OnNotice } from "@/components/workspace/library";
-import { Flip, enter, gsap, reducedMotion, useMotion } from "@/lib/motion";
+import { Flip, SplitText, enter, gsap, reducedMotion, useMotion } from "@/lib/motion";
 import { useGSAP } from "@gsap/react";
 
 type Turn = {
@@ -273,7 +273,7 @@ function Welcome({
   const count = documents?.length;
   const empty = count === 0;
 
-  // Glow, then the greeting word by word, then the composer, then the suggestions.
+  // Glow, then the greeting letter by letter, then the composer, then the suggestions.
   useMotion(
     (reduce) => {
       if (!ready) return;
@@ -282,15 +282,15 @@ function Welcome({
       const tl = gsap.timeline({
         defaults: { duration: reduce ? 0.15 : 0.4, ease: reduce ? "none" : "power3.out" },
       });
-      tl.fromTo("[data-glow]", { opacity: 0 }, { opacity: 1, duration: reduce ? 0.15 : 0.6 }, 0)
-        .fromTo("[data-word]", rise(8), { ...shown, stagger: reduce ? 0 : 0.06 }, 0)
-        .fromTo("[data-rise]", rise(8), shown, reduce ? 0 : ">-0.28")
-        .fromTo(
-          "[data-row]",
-          rise(8),
-          { ...shown, stagger: reduce ? 0 : 0.05 },
-          reduce ? 0 : "<0.1",
-        );
+      tl.fromTo("[data-glow]", { opacity: 0 }, { opacity: 1, duration: reduce ? 0.15 : 0.6 }, 0);
+      if (reduce) tl.fromTo("[data-word]", rise(0), shown, 0);
+      else tl.add(greeting(root.current), 0).fromTo("p[data-word]", rise(8), shown, 0.2);
+      tl.fromTo("[data-rise]", rise(8), shown, reduce ? 0 : ">-0.28").fromTo(
+        "[data-row]",
+        rise(8),
+        { ...shown, stagger: reduce ? 0 : 0.05 },
+        reduce ? 0 : "<0.1",
+      );
     },
     { scope: root, dependencies: [ready, empty] },
   );
@@ -632,4 +632,37 @@ function Stages({ stages }: { stages: ChatStatusEvent[] }) {
 function historyTurn({ question, answer }: Turn): HistoryTurn[] {
   if (answer?.status !== "answered") return [];
   return [{ question, answer: answer.claims.map((c) => c.text).join(" ") }];
+}
+
+/**
+ * The greeting rises letter by letter from behind a mask. Each letter of the name carries its own
+ * slice of the gradient (a transformed letter would drop out of its parent's text clip); the split
+ * is reverted once the letters land, handing back the original markup.
+ */
+function greeting(root: HTMLElement | null) {
+  const words = root?.querySelectorAll<HTMLElement>("h2 [data-word]") ?? [];
+  const name = root?.querySelector<HTMLElement>("h2 .gradient-text");
+  const split = SplitText.create(words, { type: "chars", mask: "chars" });
+  if (name) {
+    const box = name.getBoundingClientRect();
+    for (const char of split.chars as HTMLElement[]) {
+      if (!name.contains(char)) continue;
+      gsap.set(char, {
+        backgroundImage: "var(--gradient-text)",
+        backgroundSize: `${box.width}px 100%`,
+        backgroundPosition: `${box.left - char.getBoundingClientRect().left}px 0`,
+        backgroundClip: "text",
+        webkitBackgroundClip: "text",
+        color: "transparent",
+      });
+    }
+  }
+  gsap.set(words, { opacity: 1 });
+  return gsap.from(split.chars, {
+    yPercent: 100,
+    duration: 0.7,
+    ease: "expo.out",
+    stagger: 0.02,
+    onComplete: () => split.revert(),
+  });
 }

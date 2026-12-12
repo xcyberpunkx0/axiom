@@ -3,11 +3,13 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Flip } from "gsap/Flip";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { SplitText } from "gsap/SplitText";
 import type { RefObject } from "react";
 
-gsap.registerPlugin(useGSAP, Flip);
+gsap.registerPlugin(useGSAP, Flip, ScrollTrigger, SplitText);
 
-export { Flip, gsap };
+export { Flip, gsap, ScrollTrigger, SplitText };
 
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 

@@ -8,7 +8,7 @@ import { ApiStatus } from "@/components/api-status";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-menu";
-import { enter, useMotion } from "@/lib/motion";
+import { enter, gsap, SplitText, useMotion } from "@/lib/motion";
 
 const REPO = "https://github.com/xcyberpunkx0/axiom";
 const file = (path: string) => `${REPO}/blob/main/${path}`;
@@ -64,9 +64,85 @@ const NEEDS = [
   },
 ];
 
+/**
+ * The headline rises line by line from behind a mask, then its gradient words sweep in once.
+ * The split is reverted as soon as the lines land, so the resting DOM is the original markup.
+ */
+function intro() {
+  const h1 = document.querySelector<HTMLElement>("main h1");
+  const hero = document.querySelector("[data-hero]");
+  if (!h1 || !hero) return;
+  gsap.set(h1, { opacity: 1 });
+  const split = SplitText.create(h1, { type: "lines", mask: "lines" });
+  gsap
+    .timeline()
+    .from(split.lines, {
+      yPercent: 100,
+      duration: 0.8,
+      ease: "expo.out",
+      stagger: 0.08,
+      onComplete: () => {
+        split.revert();
+        gsap.fromTo(
+          "[data-sweep]",
+          {
+            backgroundImage: "var(--gradient-sweep)",
+            backgroundSize: "250% 100%",
+            backgroundPosition: "100% 0",
+          },
+          {
+            backgroundPosition: "0% 0",
+            duration: 1.2,
+            ease: "power2.inOut",
+            clearProps: "background",
+          },
+        );
+      },
+    })
+    .fromTo(
+      hero,
+      { opacity: 0, rotateX: 12, y: 40, scale: 0.96, transformPerspective: 1200 },
+      {
+        opacity: 1,
+        rotateX: 0,
+        y: 0,
+        scale: 1,
+        duration: 1,
+        ease: "expo.out",
+        clearProps: "transform",
+      },
+      0.25,
+    )
+    .add(enter("main [data-enter]:not(h1):not([data-hero])", false, {}, 8), 0.15);
+}
+
+/** Each "How it works" row draws its hairline, then its three cells slide in, once, on scroll. */
+function rows() {
+  for (const row of gsap.utils.toArray<HTMLElement>("[data-row]")) {
+    gsap
+      .timeline({ scrollTrigger: { trigger: row, start: "top 85%", once: true } })
+      .from(row.querySelector("[data-line]"), { scaleX: 0, duration: 0.6, ease: "expo.out" })
+      .from(
+        row.querySelectorAll(":scope > :not([data-line])"),
+        { opacity: 0, y: 12, duration: 0.5, ease: "power3.out", stagger: 0.08 },
+        0.2,
+      );
+  }
+}
+
 export default function Home() {
   const root = useRef<HTMLDivElement>(null);
-  useMotion((reduce) => void enter("[data-enter]", reduce, {}, 8), { scope: root });
+  useMotion(
+    (reduce) => {
+      if (reduce) {
+        enter("[data-enter]", true);
+        return;
+      }
+      intro();
+      rows();
+    },
+    { scope: root },
+  );
 
   return (
     <div ref={root} className="relative isolate min-h-dvh overflow-x-clip">
@@ -98,7 +174,9 @@ export default function Home() {
           <div className="space-y-6">
             <h1 data-enter className="text-4xl leading-[1.1] text-balance sm:text-5xl">
               Ask your documents. Every answer{" "}
-              <span className="gradient-text">cites its page.</span>
+              <span data-sweep className="gradient-text">
+                cites its page.
+              </span>
             </h1>
             <p data-enter className="max-w-md text-muted-foreground">
               Upload your PDFs and ask in plain language. Each claim links to the passage it came
@@ -135,7 +213,7 @@ export default function Home() {
             </div>
           </div>
 
-          <figure data-enter className="overflow-hidden rounded-2xl border bg-card">
+          <figure data-enter data-hero className="overflow-hidden rounded-2xl border bg-card">
             <Image
               src="/workspace-light.png"
               alt={SCREENSHOT_ALT}
@@ -156,12 +234,18 @@ export default function Home() {
 
         <section id="how-it-works" className="mx-auto w-full max-w-6xl scroll-mt-8 px-6 pb-24">
           <h2 className="mb-6 text-2xl">How it works</h2>
-          <ul className="divide-y border-y">
+          <ul className="border-b">
             {NEEDS.map((need) => (
               <li
                 key={need.quote}
-                className="grid gap-x-8 gap-y-2 py-5 md:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,3fr)]"
+                data-row
+                className="relative grid gap-x-8 gap-y-2 py-5 md:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,3fr)]"
               >
+                <span
+                  aria-hidden
+                  data-line
+                  className="absolute inset-x-0 top-0 h-px origin-left bg-border"
+                />
                 <p className="font-medium">“{need.quote}”</p>
                 <p className="text-muted-foreground">{need.answer}</p>
                 <a
